@@ -1642,7 +1642,7 @@ function renderPray() {
   }
 
   if (done) {
-    view.appendChild(prayDone("모든 기도제목을 위해 기도했어요", "“쉬지 말고 기도하라”\n데살로니가전서 5:17"));
+    view.appendChild(prayDone("기도 시간을 마쳤어요", "“쉬지 말고 기도하라”\n데살로니가전서 5:17"));
     return;
   }
 
@@ -1674,8 +1674,11 @@ function renderPray() {
     state.pray.index += 1;
     renderPray();
   });
-  amen.append(text("아멘 · 다음"), icon("arrow"));
+  amen.append(text(req.hasViewerPrayed ? "다음" : "기도했어요 · 다음"), icon("arrow"));
   actions.appendChild(amen);
+  if (!req.hasViewerPrayed) {
+    actions.appendChild(elem("p", "pray-hint", `누르면 ${req.author}님께 ‘기도했어요’로 알려져요.`));
+  }
   actions.appendChild(button("text-btn", "건너뛰기", () => {
     state.pray.index += 1;
     renderPray();

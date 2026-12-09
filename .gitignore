@@ -15,5 +15,3 @@ dist/
 *-backup-*.sql
 cenacle-backup-*.sql
 
-# Local agent instructions
-AGENTS.md

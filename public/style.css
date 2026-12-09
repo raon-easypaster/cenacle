@@ -1474,6 +1474,13 @@ button {
     gap: 6px;
 }
 
+.pray-hint {
+    margin: 2px 0 4px;
+    text-align: center;
+    font-size: calc(13px * var(--fs));
+    color: var(--muted);
+}
+
 .pray-actions .pray-big {
     min-height: 56px;
     border-radius: 18px;
