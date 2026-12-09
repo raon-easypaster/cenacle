@@ -40,7 +40,7 @@ const PALETTES = {
 };
 
 function readConfig(env) {
-  const groupName = (env.GROUP_NAME && String(env.GROUP_NAME).trim()) || "Prayer";
+  const groupName = (env.GROUP_NAME && String(env.GROUP_NAME).trim()) || "기도제목 나눔";
   let theme = (env.THEME && String(env.THEME).trim().toLowerCase()) || "warm";
   if (!PALETTES[theme]) theme = "warm";
   const showPublicPrayerCounts = envFlag(env.PUBLIC_PRAYER_COUNTS);
@@ -62,10 +62,10 @@ export default {
       const path = url.pathname.slice(4) || "/"; // strip the "/api" prefix
       try {
         const route = await dispatch(request, env, path);
-        return route ?? json({ error: "Not found" }, 404);
+        return route ?? json({ error: "찾을 수 없어요." }, 404);
       } catch (err) {
         console.error("Unhandled error:", err);
-        return json({ error: "Internal error" }, 500);
+        return json({ error: "잠시 문제가 생겼어요. 다시 해 주세요." }, 500);
       }
     }
 
@@ -91,7 +91,7 @@ function manifestResponse(env) {
   const manifest = {
     name: groupName,
     short_name: groupName,
-    description: `Private prayer space for ${groupName}.`,
+    description: `${groupName}만의 기도 공간이에요.`,
     start_url: "/",
     scope: "/",
     display: "standalone",
@@ -237,16 +237,16 @@ async function handleSession(request, env) {
   try {
     body = await request.json();
   } catch {
-    return json({ error: "Invalid JSON body" }, 400);
+    return json({ error: "보낸 내용을 읽을 수 없어요. 다시 해 주세요." }, 400);
   }
 
   const code = normalizeCode(body?.code);
-  if (!code) return json({ error: "Missing code" }, 400);
+  if (!code) return json({ error: "코드를 넣어 주세요." }, 400);
 
   const tokenHash = await sha256Hex(code);
   const subjects = await loginSubjects(env, request, tokenHash);
   if (await isLoginLimited(env, subjects)) {
-    return json({ error: "Too many tries. Wait a few minutes and try again." }, 429);
+    return json({ error: "너무 여러 번 시도했어요. 몇 분 뒤에 다시 해 주세요." }, 429);
   }
 
   const member = await env.DB.prepare(`
@@ -258,7 +258,7 @@ async function handleSession(request, env) {
   if (!member) {
     await recordLoginFailure(env, subjects);
     // Generic message: do not reveal whether a code is valid.
-    return json({ error: "That code was not recognized." }, 401);
+    return json({ error: "맞지 않는 코드예요. 다시 확인해 주세요." }, 401);
   }
 
   await clearLoginFailures(env, subjects);
@@ -279,7 +279,7 @@ async function handleSession(request, env) {
 // Wraps a handler that needs a logged-in member; returns 401 otherwise.
 async function withMember(request, env, handler) {
   const member = await requireMember(request, env);
-  if (!member) return json({ error: "Unauthorized" }, 401);
+  if (!member) return json({ error: "다시 들어와 주세요." }, 401);
   return handler(member);
 }
 
@@ -287,8 +287,8 @@ async function withMember(request, env, handler) {
 // only a convenience; it never acts as the authorization boundary.
 async function withAdmin(request, env, handler) {
   const member = await requireMember(request, env);
-  if (!member) return json({ error: "Unauthorized" }, 401);
-  if (member.role !== "admin") return json({ error: "You need administrator access." }, 403);
+  if (!member) return json({ error: "다시 들어와 주세요." }, 401);
+  if (member.role !== "admin") return json({ error: "관리자만 할 수 있어요." }, 403);
   return handler(member);
 }
 
@@ -508,11 +508,11 @@ async function handleUpdateProfile(request, env, member) {
   try {
     body = await request.json();
   } catch {
-    return json({ error: "Invalid JSON body" }, 400);
+    return json({ error: "보낸 내용을 읽을 수 없어요. 다시 해 주세요." }, 400);
   }
 
   const name = cleanText(body?.name, NAME_MAX);
-  if (!name) return json({ error: "Please enter a name." }, 400);
+  if (!name) return json({ error: "이름을 넣어 주세요." }, 400);
 
   await env.DB.prepare(`UPDATE members SET name = ? WHERE id = ?`)
     .bind(name, member.id)
@@ -591,13 +591,13 @@ async function handleCreateMember(request, env, admin) {
   try {
     body = await request.json();
   } catch {
-    return json({ error: "Invalid JSON body" }, 400);
+    return json({ error: "보낸 내용을 읽을 수 없어요. 다시 해 주세요." }, 400);
   }
 
   const name = cleanText(body?.name, NAME_MAX);
   const role = body?.role ?? "member";
-  if (!name) return json({ error: "Please enter a name." }, 400);
-  if (!VALID_ROLES.has(role)) return json({ error: "Invalid member role." }, 400);
+  if (!name) return json({ error: "이름을 넣어 주세요." }, 400);
+  if (!VALID_ROLES.has(role)) return json({ error: "구성원 역할이 올바르지 않아요." }, 400);
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const invite = await newInvite();
@@ -626,16 +626,16 @@ async function handleCreateMember(request, env, admin) {
     }
   }
 
-  return json({ error: "Could not generate a unique invite. Try again." }, 503);
+  return json({ error: "초대 코드를 만들지 못했어요. 다시 해 주세요." }, 503);
 }
 
 async function handleReissueMember(request, env, admin, id) {
   if (id === admin.id) {
-    return json({ error: "Another administrator must reset your invite." }, 400);
+    return json({ error: "내 초대 코드는 다른 관리자가 새로 만들어야 해요." }, 400);
   }
 
   const target = await findAdminMember(env, id, admin.id);
-  if (!target) return json({ error: "Cenacle could not find that member." }, 404);
+  if (!target) return json({ error: "그 구성원을 찾을 수 없어요." }, 404);
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const invite = await newInvite();
@@ -659,17 +659,17 @@ async function handleReissueMember(request, env, admin, id) {
     }
   }
 
-  return json({ error: "Could not generate a unique invite. Try again." }, 503);
+  return json({ error: "초대 코드를 만들지 못했어요. 다시 해 주세요." }, 503);
 }
 
 async function handleRevokeMember(env, admin, id) {
   if (id === admin.id) {
-    return json({ error: "You cannot revoke your own access from this screen." }, 400);
+    return json({ error: "이 화면에서는 내 접속을 막을 수 없어요." }, 400);
   }
 
   const target = await findAdminMember(env, id, admin.id);
-  if (!target) return json({ error: "Cenacle could not find that member." }, 404);
-  if (!target.active) return json({ error: "This member cannot currently access Cenacle." }, 409);
+  if (!target) return json({ error: "그 구성원을 찾을 수 없어요." }, 404);
+  if (!target.active) return json({ error: "이 구성원은 지금 들어올 수 없는 상태예요." }, 409);
 
   const now = Date.now();
   const [, updateResult] = await env.DB.batch([
@@ -693,7 +693,7 @@ async function handleRevokeMember(env, admin, id) {
   ]);
 
   if (toInt(updateResult?.meta?.changes) !== 1) {
-    return json({ error: "Cenacle must keep at least one active administrator." }, 409);
+    return json({ error: "관리자가 적어도 한 명은 있어야 해요." }, 409);
   }
   return json({ member: await findAdminMember(env, id, admin.id) });
 }
@@ -703,17 +703,17 @@ async function handleMemberRole(request, env, admin, id) {
   try {
     body = await request.json();
   } catch {
-    return json({ error: "Invalid JSON body" }, 400);
+    return json({ error: "보낸 내용을 읽을 수 없어요. 다시 해 주세요." }, 400);
   }
 
   const role = body?.role;
-  if (!VALID_ROLES.has(role)) return json({ error: "Invalid member role." }, 400);
+  if (!VALID_ROLES.has(role)) return json({ error: "구성원 역할이 올바르지 않아요." }, 400);
   if (id === admin.id) {
-    return json({ error: "Another administrator must change your role." }, 400);
+    return json({ error: "내 역할은 다른 관리자가 바꿔야 해요." }, 400);
   }
 
   const target = await findAdminMember(env, id, admin.id);
-  if (!target) return json({ error: "Cenacle could not find that member." }, 404);
+  if (!target) return json({ error: "그 구성원을 찾을 수 없어요." }, 404);
   if (target.role === role) return json({ member: target });
 
   const now = Date.now();
@@ -740,7 +740,7 @@ async function handleMemberRole(request, env, admin, id) {
   ]);
 
   if (toInt(updateResult?.meta?.changes) !== 1) {
-    return json({ error: "Cenacle must keep at least one active administrator." }, 409);
+    return json({ error: "관리자가 적어도 한 명은 있어야 해요." }, 409);
   }
   return json({ member: await findAdminMember(env, id, admin.id) });
 }
@@ -1006,15 +1006,15 @@ async function handleCardsSeen(request, env, member) {
   try {
     body = await request.json();
   } catch {
-    return json({ error: "Invalid JSON body" }, 400);
+    return json({ error: "보낸 내용을 읽을 수 없어요. 다시 해 주세요." }, 400);
   }
 
-  if (!Array.isArray(body?.ids)) return json({ error: "ids must be an array" }, 400);
+  if (!Array.isArray(body?.ids)) return json({ error: "보낸 목록이 올바르지 않아요." }, 400);
   const ids = [...new Set(body.ids
     .map((id) => Number(id))
     .filter((id) => Number.isSafeInteger(id) && id > 0))];
   if (ids.length === 0) return json({ seen: [] });
-  if (ids.length > 100) return json({ error: "Too many request ids" }, 400);
+  if (ids.length > 100) return json({ error: "기도제목이 너무 많아요." }, 400);
 
   const placeholders = ids.map(() => "?").join(", ");
   const { results } = await env.DB.prepare(`
@@ -1052,7 +1052,7 @@ async function handleRequestDetail(env, member, id) {
   `).bind(member.id, id).first();
 
   if (!row || row.status === "archived") {
-    return json({ error: "Not found" }, 404);
+    return json({ error: "찾을 수 없어요." }, 404);
   }
 
   const { results: updateRows } = await env.DB.prepare(`
@@ -1104,10 +1104,10 @@ async function handlePray(env, member, id) {
   const req = await env.DB.prepare(`SELECT id, status FROM requests WHERE id = ?`)
     .bind(id).first();
   if (!req || req.status === "archived") {
-    return json({ error: "Not found" }, 404);
+    return json({ error: "찾을 수 없어요." }, 404);
   }
   if (req.status !== "open") {
-    return json({ error: "This request is already in the Prayer Log." }, 409);
+    return json({ error: "이미 기도 기록으로 옮긴 기도제목이에요." }, 409);
   }
 
   const now = Date.now();
@@ -1143,15 +1143,15 @@ async function handleCreateRequest(request, env, member) {
   try {
     body = await request.json();
   } catch {
-    return json({ error: "Invalid JSON body" }, 400);
+    return json({ error: "보낸 내용을 읽을 수 없어요. 다시 해 주세요." }, 400);
   }
 
   const title = cleanText(body?.title, TITLE_MAX);
   const text = cleanText(body?.body, BODY_MAX);
   const category = VALID_CATEGORIES.has(body?.category) ? body.category : "general";
 
-  if (!title) return json({ error: "Please add a short title." }, 400);
-  if (!text) return json({ error: "Please add a few words about your request." }, 400);
+  if (!title) return json({ error: "짧은 제목을 써 주세요." }, 400);
+  if (!text) return json({ error: "기도제목 내용을 조금 써 주세요." }, 400);
 
   const now = Date.now();
   const result = await env.DB.prepare(`
@@ -1168,22 +1168,22 @@ async function handleAddUpdate(request, env, member, id) {
   try {
     body = await request.json();
   } catch {
-    return json({ error: "Invalid JSON body" }, 400);
+    return json({ error: "보낸 내용을 읽을 수 없어요. 다시 해 주세요." }, 400);
   }
 
   const text = cleanText(body?.body, UPDATE_MAX);
-  if (!text) return json({ error: "Please write something to share." }, 400);
+  if (!text) return json({ error: "나눌 내용을 써 주세요." }, 400);
 
   const req = await env.DB.prepare(`SELECT id, author_id, status FROM requests WHERE id = ?`)
     .bind(id).first();
   if (!req || req.status === "archived") {
-    return json({ error: "Not found" }, 404);
+    return json({ error: "찾을 수 없어요." }, 404);
   }
   if (req.status === "answered" && req.author_id !== member.id) {
-    return json({ error: "Only the author can update a logged request." }, 403);
+    return json({ error: "기도 기록에 있는 기도제목은 쓴 사람만 소식을 올릴 수 있어요." }, 403);
   }
   if (req.status !== "open" && req.status !== "answered") {
-    return json({ error: "This request cannot be updated." }, 409);
+    return json({ error: "이 기도제목에는 소식을 올릴 수 없어요." }, 409);
   }
 
   await env.DB.prepare(`
@@ -1202,26 +1202,26 @@ async function handleEditRequest(request, env, member, id) {
   try {
     body = await request.json();
   } catch {
-    return json({ error: "Invalid JSON body" }, 400);
+    return json({ error: "보낸 내용을 읽을 수 없어요. 다시 해 주세요." }, 400);
   }
 
   const title = cleanText(body?.title, TITLE_MAX);
   const text = cleanText(body?.body, BODY_MAX);
   const category = VALID_CATEGORIES.has(body?.category) ? body.category : "general";
 
-  if (!title) return json({ error: "Please add a short title." }, 400);
-  if (!text) return json({ error: "Please add a few words about your request." }, 400);
+  if (!title) return json({ error: "짧은 제목을 써 주세요." }, 400);
+  if (!text) return json({ error: "기도제목 내용을 조금 써 주세요." }, 400);
 
   const req = await env.DB.prepare(`SELECT id, author_id, status FROM requests WHERE id = ?`)
     .bind(id).first();
   if (!req || req.status === "archived") {
-    return json({ error: "Not found" }, 404);
+    return json({ error: "찾을 수 없어요." }, 404);
   }
   if (req.author_id !== member.id) {
-    return json({ error: "Only the author can edit this." }, 403);
+    return json({ error: "쓴 사람만 고칠 수 있어요." }, 403);
   }
   if (req.status !== "open") {
-    return json({ error: "Requests in the Prayer Log cannot be edited. Add an update instead." }, 409);
+    return json({ error: "기도 기록에 있는 기도제목은 고칠 수 없어요. 대신 소식을 올려 주세요." }, 409);
   }
 
   await env.DB.prepare(`
@@ -1238,7 +1238,7 @@ async function handleAnswer(request, env, member, id) {
   try {
     body = await request.json();
   } catch {
-    return json({ error: "Invalid JSON body" }, 400);
+    return json({ error: "보낸 내용을 읽을 수 없어요. 다시 해 주세요." }, 400);
   }
 
   const note = cleanText(body?.answerNote, ANSWER_MAX);
@@ -1246,13 +1246,13 @@ async function handleAnswer(request, env, member, id) {
   const req = await env.DB.prepare(`SELECT id, author_id, status FROM requests WHERE id = ?`)
     .bind(id).first();
   if (!req || req.status === "archived") {
-    return json({ error: "Not found" }, 404);
+    return json({ error: "찾을 수 없어요." }, 404);
   }
   if (req.status !== "open") {
-    return json({ error: "This request is already in the Prayer Log." }, 409);
+    return json({ error: "이미 기도 기록으로 옮긴 기도제목이에요." }, 409);
   }
   if (!canModerate(member, req)) {
-    return json({ error: "Only the author can move this to the Prayer Log." }, 403);
+    return json({ error: "쓴 사람만 기도 기록으로 옮길 수 있어요." }, 403);
   }
 
   await env.DB.prepare(`
@@ -1268,10 +1268,10 @@ async function handleArchive(env, member, id) {
   const req = await env.DB.prepare(`SELECT id, author_id, status FROM requests WHERE id = ?`)
     .bind(id).first();
   if (!req) {
-    return json({ error: "Not found" }, 404);
+    return json({ error: "찾을 수 없어요." }, 404);
   }
   if (!canModerate(member, req)) {
-    return json({ error: "Only the author or an admin can remove this." }, 403);
+    return json({ error: "쓴 사람이나 관리자만 지울 수 있어요." }, 403);
   }
 
   await env.DB.prepare(`UPDATE requests SET status = 'archived' WHERE id = ?`)

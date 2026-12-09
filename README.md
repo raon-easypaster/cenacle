@@ -1,5 +1,7 @@
 # Cenacle
 
+> **한국어판 안내:** 이 저장소는 Cenacle을 한국어로 바꾸고 큰 글씨를 적용한 판입니다. 설치·배포 안내는 [README.ko.md](README.ko.md)를 보세요.
+
 A private prayer-request board for one small group, self-hosted on your own
 Cloudflare account. Members log in with a personal invite link (no passwords, no
 email), share requests, tap "I prayed" for each other, and keep a Prayer Log of

@@ -65,8 +65,8 @@ function main() {
 
   if (people.length === 0) {
     console.error(
-      "Usage: node scripts/seed-members.mjs [--remote] [--url <base>] [--db <name>] " +
-      "[--admin <names...> --] <names...>");
+      "사용법: node scripts/seed-members.mjs [--remote] [--url <주소>] [--db <DB이름>] " +
+      "[--admin <관리자 이름...> --] <구성원 이름...>");
     process.exit(1);
   }
 
@@ -87,17 +87,17 @@ function main() {
     "INSERT INTO members (name, token_hash, token_version, role, joined_at) VALUES " +
     values.join(", ") + ";";
 
-  console.log(`\nSeeding ${people.length} member(s) into ${dbName} (${remote ? "remote" : "local"})...\n`);
+  console.log(`\n구성원 ${people.length}명을 ${dbName} (${remote ? "원격" : "로컬"})에 넣는 중이에요...\n`);
   runSql(sql, { remote, dbName, label: "seed-members" });
 
-  console.log("\n=== HAND THESE OUT (not stored anywhere - copy now) ===\n");
+  console.log("\n=== 아래 초대 링크를 나눠 주세요 (어디에도 저장되지 않아요 - 지금 복사해 두세요) ===\n");
   for (const { name, role, code } of handouts) {
-    const tag = role === "admin" ? " [admin]" : "";
+    const tag = role === "admin" ? " [관리자]" : "";
     console.log(`  ${name}${tag}: ${base}/?code=${code}`);
-    console.log(`      code: ${code}\n`);
+    console.log(`      코드: ${code}\n`);
   }
   if (base === URL_PLACEHOLDER) {
-    console.log(`(Replace ${URL_PLACEHOLDER} with your deploy URL, or pass --url / set APP_URL.)\n`);
+    console.log(`(${URL_PLACEHOLDER} 자리를 배포한 주소로 바꾸거나, --url 을 붙이거나 APP_URL 을 설정해 주세요.)\n`);
   }
   console.log("=======================================================\n");
 }

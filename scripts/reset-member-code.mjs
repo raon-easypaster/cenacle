@@ -30,15 +30,15 @@ import {
 
 function usage() {
   return [
-    "Usage: node scripts/reset-member-code.mjs [--remote] [--url <base>] [--db <name>] <member name>",
-    "       node scripts/reset-member-code.mjs [--remote] [--url <base>] [--db <name>] --id <member id>",
+    "사용법: node scripts/reset-member-code.mjs [--remote] [--url <주소>] [--db <DB이름>] <구성원 이름>",
+    "        node scripts/reset-member-code.mjs [--remote] [--url <주소>] [--db <DB이름>] --id <구성원 번호>",
   ].join("\n");
 }
 
 function readFlagValue(argv, index, flag) {
   const value = argv[index + 1];
   if (!value || value.startsWith("--")) {
-    throw new Error(`${flag} requires a value.`);
+    throw new Error(`${flag} 뒤에 값을 넣어 주세요.`);
   }
   return value;
 }
@@ -59,16 +59,16 @@ function parseArgs(argv) {
     if (arg === "--url") { url = readFlagValue(argv, i, arg); i += 1; continue; }
     if (arg === "--db") { db = readFlagValue(argv, i, arg); i += 1; continue; }
     if (arg === "--id") { id = readFlagValue(argv, i, arg); i += 1; continue; }
-    if (arg.startsWith("--")) throw new Error(`Unknown option: ${arg}`);
+    if (arg.startsWith("--")) throw new Error(`알 수 없는 옵션이에요: ${arg}`);
     names.push(arg);
   }
 
   if (help) return { help };
-  if (id && names.length > 0) throw new Error("Use either --id or a member name, not both.");
-  if (!id && names.length === 0) throw new Error("Missing member name or --id.");
-  if (names.length > 1) throw new Error("Pass exactly one member name; quote names that contain spaces.");
+  if (id && names.length > 0) throw new Error("--id 와 구성원 이름 중 하나만 써 주세요.");
+  if (!id && names.length === 0) throw new Error("구성원 이름이나 --id 를 넣어 주세요.");
+  if (names.length > 1) throw new Error("구성원 이름은 하나만 넣어 주세요. 이름에 띄어쓰기가 있으면 따옴표로 감싸 주세요.");
   if (id && (!/^\d+$/.test(id) || Number(id) < 1)) {
-    throw new Error("--id must be a positive integer.");
+    throw new Error("--id 에는 1 이상의 숫자를 넣어 주세요.");
   }
 
   return {
@@ -81,7 +81,7 @@ function parseArgs(argv) {
 }
 
 function targetLabel({ id, name }) {
-  return id ? `id ${id}` : `"${name}"`;
+  return id ? `번호 ${id}` : `"${name}"`;
 }
 
 function buildSql({ id, name, hash }) {
@@ -101,7 +101,7 @@ function main() {
   try {
     args = parseArgs(process.argv.slice(2));
   } catch (err) {
-    console.error(`Error: ${err.message}\n`);
+    console.error(`오류: ${err.message}\n`);
     console.error(usage());
     process.exit(1);
   }
@@ -117,26 +117,26 @@ function main() {
   const hash = sha256Hex(code);
   const sql = buildSql({ ...args, hash });
 
-  console.log(`\nResetting invite code for ${targetLabel(args)} in ${dbName} (${args.remote ? "remote" : "local"})...\n`);
+  console.log(`\n${dbName} (${args.remote ? "원격" : "로컬"})에서 ${targetLabel(args)} 의 초대 코드를 새로 만드는 중이에요...\n`);
   try {
     runSql(sql, { remote: args.remote, dbName, label: "reset-member-code" });
   } catch (err) {
-    console.error(`\nReset failed - wrangler reported an error. Nothing was changed.`);
+    console.error(`\n새로 만들지 못했어요 - wrangler 에서 오류가 났어요. 아무것도 바뀌지 않았어요.`);
     if (err.message) console.error(err.message);
     process.exit(1);
   }
 
   // Wrangler printed "members_updated": 1 (or 0) in its output just above.
   // The code below is only live in the database if it updated 1 row.
-  console.log(`\nDone. Check the "members_updated" value in wrangler's output above:`);
-  console.log(`  1 = reset worked; their old link and sessions are now dead.`);
-  console.log(`  0 = no member matched ${targetLabel(args)}; nothing changed, the code below is NOT active.\n`);
+  console.log(`\n끝났어요. 위 wrangler 출력에서 "members_updated" 값을 확인해 주세요:`);
+  console.log(`  1 = 새 코드가 만들어졌어요. 예전 링크와 접속은 이제 쓸 수 없어요.`);
+  console.log(`  0 = ${targetLabel(args)} 에 맞는 구성원이 없어요. 아무것도 바뀌지 않았고, 아래 코드는 쓸 수 없어요.\n`);
 
-  console.log("=== HAND THIS OUT (not stored anywhere - copy now) ===\n");
-  console.log(`  ${args.name ? args.name : `member ${args.id}`}: ${base}/?code=${code}`);
-  console.log(`      code: ${code}\n`);
+  console.log("=== 아래 초대 링크를 전해 주세요 (어디에도 저장되지 않아요 - 지금 복사해 두세요) ===\n");
+  console.log(`  ${args.name ? args.name : `구성원 ${args.id}번`}: ${base}/?code=${code}`);
+  console.log(`      코드: ${code}\n`);
   if (base === URL_PLACEHOLDER) {
-    console.log(`(Replace ${URL_PLACEHOLDER} with your deploy URL, or pass --url / set APP_URL.)\n`);
+    console.log(`(${URL_PLACEHOLDER} 자리를 배포한 주소로 바꾸거나, --url 을 붙이거나 APP_URL 을 설정해 주세요.)\n`);
   }
   console.log("======================================================\n");
 }

@@ -46,7 +46,7 @@ function shellQuote(s) {
 
 function validateDbName(dbName) {
   if (!/^[A-Za-z0-9_.-]+$/.test(dbName)) {
-    throw new Error("Database name may only contain letters, numbers, dots, underscores, and hyphens.");
+    throw new Error("데이터베이스 이름에는 영문자, 숫자, 점(.), 밑줄(_), 하이픈(-)만 쓸 수 있어요.");
   }
 }
 

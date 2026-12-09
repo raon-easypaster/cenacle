@@ -26,7 +26,7 @@
 	 * the selected feed. It stays hidden by default.
 	 */
 	"vars": {
-		"GROUP_NAME": "Prayer",
+		"GROUP_NAME": "기도제목 나눔",
 		"THEME": "warm",
 		"PUBLIC_PRAYER_COUNTS": false,
 		"SHOW_FEED_COUNTS": false

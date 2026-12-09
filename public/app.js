@@ -14,23 +14,24 @@ const SESSION_KEY = "cenacle_session_v1";
 const ONBOARDED_KEY = "cenacle_onboarded_v1";
 const THEME_KEY = "cenacle_theme_v1";
 const FEED_CACHE_KEY = "cenacle_feed_v1";
+const TEXT_SIZE_KEY = "cenacle_text_size_v1";
 
 // Branding injected by the Worker (window.__CONFIG__). Falls back to "Prayer"
 // when the page is served as a raw static asset without the Worker.
 const CONFIG = (window.__CONFIG__ && typeof window.__CONFIG__ === "object") ? window.__CONFIG__ : {};
-const GROUP_NAME = (typeof CONFIG.groupName === "string" && CONFIG.groupName.trim()) || "Prayer";
+const GROUP_NAME = (typeof CONFIG.groupName === "string" && CONFIG.groupName.trim()) || "기도제목 나눔";
 const SHOW_PUBLIC_PRAYER_COUNTS = CONFIG.showPublicPrayerCounts === true ||
   String(CONFIG.showPublicPrayerCounts ?? "").trim().toLowerCase() === "true";
 const SHOW_FEED_COUNTS = CONFIG.showFeedCounts === true ||
   String(CONFIG.showFeedCounts ?? "").trim().toLowerCase() === "true";
 
 const CATEGORIES = [
-  { value: "general", label: "General" },
-  { value: "health", label: "Health" },
-  { value: "family", label: "Family" },
-  { value: "work", label: "Work" },
-  { value: "spiritual", label: "Spiritual" },
-  { value: "praise", label: "Praise" },
+  { value: "general", label: "일반" },
+  { value: "health", label: "건강" },
+  { value: "family", label: "가정" },
+  { value: "work", label: "일터" },
+  { value: "spiritual", label: "신앙" },
+  { value: "praise", label: "감사" },
 ];
 const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map((c) => [c.value, c.label]));
 // "General" is the default, so the composer offers the others as optional topics.
@@ -132,7 +133,7 @@ async function api(path, { method = "GET", body, auth = true } = {}) {
   }
 
   if (!res.ok) {
-    const err = new Error(data?.error || `Request failed (${res.status})`);
+    const err = new Error(data?.error || `요청을 처리하지 못했어요 (${res.status})`);
     err.status = res.status;
     throw err;
   }
@@ -208,8 +209,8 @@ function decorateStatic() {
   el.refreshBtn.appendChild(icon("refresh"));
   el.prayBanner.querySelector(".pray-banner-icon").appendChild(icon("pray"));
   el.prayBanner.querySelector(".pray-banner-chevron").appendChild(icon("chevron"));
-  el.newBtn.append(icon("plus"), text("Request"));
-  el.newBtn.setAttribute("aria-label", "Share a prayer request");
+  el.newBtn.append(icon("plus"), text("기도제목 올리기"));
+  el.newBtn.setAttribute("aria-label", "기도제목 올리기");
 }
 
 function showGate(message) {
@@ -295,7 +296,7 @@ function shortDate(epochMs) {
   const date = new Date(epochMs);
   const opts = { month: "short", day: "numeric" };
   if (date.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
-  return date.toLocaleDateString(undefined, opts);
+  return date.toLocaleDateString("ko-KR", opts);
 }
 
 // Compact timeline time: "now", "12m", "5h", "3d", then a date.
@@ -304,21 +305,21 @@ function relTime(epochMs) {
   const MIN = 60000;
   const HOUR = 60 * MIN;
   const DAY = 24 * HOUR;
-  if (diff < MIN) return "now";
-  if (diff < HOUR) return `${Math.floor(diff / MIN)}m`;
-  if (diff < DAY) return `${Math.floor(diff / HOUR)}h`;
-  if (diff < 7 * DAY) return `${Math.floor(diff / DAY)}d`;
+  if (diff < MIN) return "방금";
+  if (diff < HOUR) return `${Math.floor(diff / MIN)}분 전`;
+  if (diff < DAY) return `${Math.floor(diff / HOUR)}시간 전`;
+  if (diff < 7 * DAY) return `${Math.floor(diff / DAY)}일 전`;
   return shortDate(epochMs);
 }
 
 function longDate(epochMs) {
-  return new Date(epochMs).toLocaleString(undefined, {
+  return new Date(epochMs).toLocaleString("ko-KR", {
     weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
   });
 }
 
 function monthLabel(epochMs) {
-  return new Date(epochMs).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  return new Date(epochMs).toLocaleDateString("ko-KR", { month: "long", year: "numeric" });
 }
 
 function categoryLabel(cat) {
@@ -330,24 +331,25 @@ function toCount(value) {
   return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
 }
 
-function plural(n, one, many) {
-  return `${n} ${n === 1 ? one : many}`;
+// 한국어는 단수·복수 구분이 없으므로 숫자 뒤에 단위만 붙인다. 예: plural(3, "명") → "3명"
+function plural(n, unit) {
+  return `${n}${unit}`;
 }
 
 // "Ana", "Ana and Tom", "Ana, Tom and Ruth"; past four names, "... and 3 others".
 function joinNames(names) {
   const list = names.filter(Boolean);
   if (list.length <= 1) return list.join("");
-  if (list.length <= 4) return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
-  return `${list.slice(0, 3).join(", ")} and ${list.length - 3} others`;
+  if (list.length <= 4) return list.join(", ");
+  return `${list.slice(0, 3).join(", ")} 외 ${list.length - 3}명`;
 }
 
 function prayerCountLabel(n, isOwn) {
   // On your own request the count describes OTHERS, so the wording never
   // clashes with the author's view of who prayed.
-  if (!n) return isOwn ? "Prayers from your group will appear here" : "Be the first to pray";
-  if (n === 1) return isOwn ? "1 other person praying" : "1 person praying";
-  return isOwn ? `${n} others praying` : `${n} people praying`;
+  if (!n) return isOwn ? "모임 식구들의 기도가 여기 표시돼요" : "첫 번째로 기도해 주세요";
+  if (n === 1) return isOwn ? "1명이 함께 기도하고 있어요" : "1명이 기도하고 있어요";
+  return isOwn ? `${n}명이 함께 기도하고 있어요` : `${n}명이 기도하고 있어요`;
 }
 
 // Who prayed, shown only on the author's own requests. Nothing until someone has.
@@ -355,7 +357,7 @@ function prayedByLine(names) {
   if (!names.length) return null;
   const line = elem("p", "private-line");
   line.appendChild(elem("strong", null, joinNames(names)));
-  line.appendChild(text(" prayed"));
+  line.appendChild(text(" 님이 기도했어요"));
   return line;
 }
 
@@ -363,14 +365,14 @@ function replyNote(req) {
   const n = toCount(req.newComments);
   if (n === 0) return null;
   return elem("p", "reply-note", n === 1
-    ? `${req.newCommentAuthor || "Someone"} replied`
-    : `${n} new replies`);
+    ? `${req.newCommentAuthor || "누군가"} 님이 답글을 남겼어요`
+    : `새 답글 ${n}개`);
 }
 
 function closingNote(req) {
   const praise = req.category === "praise";
   const box = elem("div", praise ? "closing-note is-praise" : "closing-note");
-  box.appendChild(elem("p", "section-label", praise ? "Praise report" : "Closing note"));
+  box.appendChild(elem("p", "section-label", praise ? "감사 나눔" : "마무리 글"));
   box.appendChild(elem("p", null, req.answerNote));
   return box;
 }
@@ -388,7 +390,7 @@ function showFormError(node, message) {
 }
 
 function errorText(err, fallback) {
-  return isNetworkError(err) ? "Could not connect. Check your internet and try again." : (err.message || fallback);
+  return isNetworkError(err) ? "연결되지 않았어요. 인터넷을 확인하고 다시 해 주세요." : (err.message || fallback);
 }
 
 let toastTimer = null;
@@ -410,7 +412,7 @@ function showToast(message) {
 // A sub-view's top bar: back, a title, and optional trailing buttons.
 function subBar(title, { actions = [] } = {}) {
   const bar = elem("header", "sub-bar");
-  bar.appendChild(iconButton("back", "Back", () => goBack()));
+  bar.appendChild(iconButton("back", "뒤로", () => goBack()));
   bar.appendChild(elem("h1", "sub-title", title));
   for (const action of actions) bar.appendChild(action);
   return bar;
@@ -489,7 +491,7 @@ function setTabDot(tab, on) {
   if (!dot) return;
   dot.hidden = !on;
   const label = node.querySelector(".tab-label")?.textContent || tab;
-  if (on) node.setAttribute("aria-label", `${label}, has something new`);
+  if (on) node.setAttribute("aria-label", `${label}, 새 소식 있음`);
   else node.removeAttribute("aria-label");
 }
 
@@ -573,7 +575,7 @@ async function loadFeed() {
     renderFeed(cached);
   } else {
     el.feed.replaceChildren();
-    setFeedStatus("Loading...");
+    setFeedStatus("불러오는 중...");
   }
   try {
     const list = await fetchList("open");
@@ -581,9 +583,9 @@ async function loadFeed() {
   } catch (err) {
     if (err.status === 401) return handleExpiredSession();
     const msg = isNetworkError(err)
-      ? "Could not connect. Check your internet and try again."
-      : "Could not load the requests. Try again in a moment.";
-    setFeedStatus(cached ? `${msg} Showing your last saved view.` : msg);
+      ? "연결되지 않았어요. 인터넷을 확인하고 다시 해 주세요."
+      : "기도제목을 불러오지 못했어요. 잠시 뒤 다시 해 주세요.";
+    setFeedStatus(cached ? `${msg} 마지막으로 저장된 화면을 보여 드려요.` : msg);
   }
 }
 
@@ -595,7 +597,7 @@ function renderFeed(requests) {
   renderFeedDescription(requests.length);
 
   if (requests.length === 0) {
-    setFeedStatus("No active requests right now. A quiet week.");
+    setFeedStatus("지금은 올라온 기도제목이 없어요.");
     return;
   }
   setFeedStatus(null);
@@ -613,7 +615,7 @@ function caughtUpDivider() {
   const li = elem("li", "caught-up");
   li.setAttribute("role", "separator");
   li.appendChild(icon("check"));
-  li.appendChild(elem("span", null, "You're caught up · earlier requests"));
+  li.appendChild(elem("span", null, "여기까지 다 보셨어요 · 이전 기도제목"));
   return li;
 }
 
@@ -622,7 +624,7 @@ function renderFeedDescription(count) {
     el.feedDescription.hidden = true;
     return;
   }
-  el.feedDescription.textContent = plural(count, "active request", "active requests");
+  el.feedDescription.textContent = `기도제목 ${count}개`;
   el.feedDescription.hidden = false;
 }
 
@@ -637,7 +639,7 @@ function renderPost(req, { inLog = false } = {}) {
   const main = elem("div", "post-main");
 
   const meta = elem("div", "post-meta");
-  meta.appendChild(elem("span", "post-author", req.isMine ? "You" : req.author));
+  meta.appendChild(elem("span", "post-author", req.isMine ? "나" : req.author));
   const when = inLog && req.answeredAt
     ? `${shortDate(req.createdAt)} – ${shortDate(req.answeredAt)}`
     : relTime(req.createdAt);
@@ -648,7 +650,7 @@ function renderPost(req, { inLog = false } = {}) {
   if (req.isNew) {
     const dot = elem("span", "new-dot");
     dot.setAttribute("role", "img");
-    dot.setAttribute("aria-label", "New to you");
+    dot.setAttribute("aria-label", "새 글");
     meta.appendChild(dot);
   }
   main.appendChild(meta);
@@ -658,7 +660,7 @@ function renderPost(req, { inLog = false } = {}) {
 
   if (!inLog && req.latestUpdate) {
     const update = link("post-update", null, threadHref);
-    update.appendChild(elem("span", "update-label", `Update · ${relTime(req.latestUpdate.createdAt)}`));
+    update.appendChild(elem("span", "update-label", `소식 · ${relTime(req.latestUpdate.createdAt)}`));
     update.appendChild(elem("span", "post-update-text", req.latestUpdate.snippet));
     main.appendChild(update);
   }
@@ -670,7 +672,7 @@ function renderPost(req, { inLog = false } = {}) {
   if (inLog) {
     if (!req.isMine && req.hasViewerPrayed) {
       const mark = elem("p", "prayed-mark");
-      mark.append(icon("check"), text("You prayed for this"));
+      mark.append(icon("check"), text("기도했어요"));
       main.appendChild(mark);
     }
   } else if (req.isMine) {
@@ -684,7 +686,7 @@ function renderPost(req, { inLog = false } = {}) {
     actions.appendChild(prayButton(req, "pill", count));
     const replies = toCount(req.updateCount);
     const reply = link("ghost-pill", null, threadHref);
-    reply.append(icon("chat"), text(replies ? plural(replies, "reply", "replies") : "Encourage"));
+    reply.append(icon("chat"), text(replies ? `답글 ${replies}개` : "격려하기"));
     actions.appendChild(reply);
     if (count) actions.appendChild(count);
     main.appendChild(actions);
@@ -718,8 +720,8 @@ function setPrayState(btn, prayed, kind, req) {
   btn.dataset.prayed = prayed ? "1" : "0";
   btn.setAttribute("aria-pressed", prayed ? "true" : "false");
   let label;
-  if (kind === "pill") label = prayed ? "Prayed" : "Pray";
-  else label = prayed ? `You let ${req.author} know you are praying for them` : "I prayed for this";
+  if (kind === "pill") label = prayed ? "기도했어요" : "기도하기";
+  else label = prayed ? `${req.author} 님께 기도했다고 알렸어요` : "기도했어요";
   btn.replaceChildren(icon(prayed ? "check" : "pray"), text(label));
 }
 
@@ -743,7 +745,7 @@ async function onPray(req, btn, kind, countEl) {
     if (countEl) countEl.textContent = prayerCountLabel(toCount(req.distinctPrayers), false);
     updateCachedRequest(req.id, (r) => { r.hasViewerPrayed = !!previous.hasViewerPrayed; });
     if (err.status === 401) return handleExpiredSession();
-    showToast("Could not record that just now. Try again in a moment.");
+    showToast("지금은 기록하지 못했어요. 잠시 뒤 다시 해 주세요.");
   }
 }
 
@@ -839,14 +841,14 @@ function showLog() {
 
   const head = elem("header", "page-head");
   const titles = elem("div");
-  titles.appendChild(elem("h1", "page-title", "Prayer Log"));
-  titles.appendChild(elem("p", "page-lead", "Past requests and their closing notes."));
+  titles.appendChild(elem("h1", "page-title", "기도 기록"));
+  titles.appendChild(elem("p", "page-lead", "지난 기도제목과 마무리 글이에요."));
   head.appendChild(titles);
 
   const filter = elem("div", "segmented");
   filter.setAttribute("role", "group");
-  filter.setAttribute("aria-label", "Show");
-  const options = [["all", "Everyone"], ["mine", "Mine"]];
+  filter.setAttribute("aria-label", "보기");
+  const options = [["all", "모두"], ["mine", "내 것"]];
   for (const [value, label] of options) {
     const opt = button(null, label, () => {
       state.logFilter = value;
@@ -869,7 +871,7 @@ function showLog() {
   const cached = readFeedCache("answered");
   if (cached) renderLogList(list, status, cached);
   else {
-    status.textContent = "Loading...";
+    status.textContent = "불러오는 중...";
     status.hidden = false;
   }
 
@@ -878,7 +880,7 @@ function showLog() {
     .catch((err) => {
       if (err.status === 401) return handleExpiredSession();
       if (!cached) {
-        status.textContent = errorText(err, "Could not load the Prayer Log.");
+        status.textContent = errorText(err, "기도 기록을 불러오지 못했어요.");
         status.hidden = false;
       }
     });
@@ -896,8 +898,8 @@ function renderLogList(list, status, requests) {
 
   if (shown.length === 0) {
     status.textContent = state.logFilter === "mine"
-      ? "None of your requests are in the Prayer Log yet."
-      : "The Prayer Log is empty for now. Closed requests will gather here.";
+      ? "기도 기록에 옮긴 내 기도제목이 아직 없어요."
+      : "기도 기록이 아직 비어 있어요. 마무리한 기도제목이 여기 모여요.";
     status.hidden = false;
     return;
   }
@@ -932,14 +934,14 @@ function showYou() {
   who.appendChild(elem("h1", "profile-name", me.name));
   const self = state.members?.find((m) => m.isSelf);
   const since = self?.joinedAt
-    ? ` · member since ${new Date(self.joinedAt).toLocaleDateString(undefined, { month: "long", year: "numeric" })}`
+    ? ` · ${new Date(self.joinedAt).toLocaleDateString("ko-KR", { month: "long", year: "numeric" })}부터 함께함`
     : "";
   who.appendChild(elem("p", "profile-sub", `${GROUP_NAME}${since}`));
   profile.appendChild(who);
-  profile.appendChild(button("outline-pill", "Edit name", openEditName));
+  profile.appendChild(button("outline-pill", "이름 바꾸기", openEditName));
   body.appendChild(profile);
 
-  body.appendChild(elem("h2", "group-head", "Your active requests"));
+  body.appendChild(elem("h2", "group-head", "내 기도제목"));
   const mine = elem("section", "box");
   body.appendChild(mine);
   const cached = readFeedCache("mine");
@@ -948,43 +950,46 @@ function showYou() {
     .then((requests) => { if (isCurrent("you")) renderMyRequests(mine, requests); })
     .catch((err) => {
       if (err.status === 401) return handleExpiredSession();
-      if (!cached) mine.replaceChildren(elem("p", "box-empty", errorText(err, "Could not load your requests.")));
+      if (!cached) mine.replaceChildren(elem("p", "box-empty", errorText(err, "내 기도제목을 불러오지 못했어요.")));
     });
 
-  body.appendChild(elem("h2", "group-head", "Appearance"));
+  body.appendChild(elem("h2", "group-head", "글자 크기"));
+  body.appendChild(textSizeControl());
+
+  body.appendChild(elem("h2", "group-head", "화면"));
   body.appendChild(themeControl());
 
-  body.appendChild(elem("h2", "group-head", "Group"));
+  body.appendChild(elem("h2", "group-head", "모임"));
   const group = elem("nav", "box");
-  group.setAttribute("aria-label", "Group");
-  const membersRow = rowLink("people", "Group members", { href: "#/members" });
+  group.setAttribute("aria-label", "모임");
+  const membersRow = rowLink("people", "모임 구성원", { href: "#/members" });
   if (state.members) {
     membersRow.querySelector(".chevron").before(elem("span", "row-link-value", String(state.members.length)));
   }
   group.appendChild(membersRow);
   body.appendChild(group);
 
-  body.appendChild(elem("h2", "group-head", "App"));
+  body.appendChild(elem("h2", "group-head", "앱"));
   const app = elem("nav", "box");
-  app.setAttribute("aria-label", "App");
-  app.appendChild(rowLink("phone", "Add to Home Screen", { onClick: openHomeScreenHelp }));
-  app.appendChild(rowLink("help", "How Cenacle works", { onClick: openHelp }));
-  app.appendChild(rowLink("signout", "Sign out on this device", { onClick: openSignOut, danger: true }));
+  app.setAttribute("aria-label", "앱");
+  app.appendChild(rowLink("phone", "홈 화면에 추가하기", { onClick: openHomeScreenHelp }));
+  app.appendChild(rowLink("help", "사용 방법", { onClick: openHelp }));
+  app.appendChild(rowLink("signout", "이 기기에서 로그아웃", { onClick: openSignOut, danger: true }));
   body.appendChild(app);
 
   if (isAdmin()) {
-    body.appendChild(elem("h2", "group-head", "Group admin"));
+    body.appendChild(elem("h2", "group-head", "모임 관리"));
     const admin = elem("nav", "box");
-    admin.setAttribute("aria-label", "Group admin");
-    admin.appendChild(rowLink("mail", "Members & invites", { onClick: openAdminPanel }));
-    admin.appendChild(rowLink("chart", "Group overview", { onClick: openStatsPanel }));
+    admin.setAttribute("aria-label", "모임 관리");
+    admin.appendChild(rowLink("mail", "구성원과 초대", { onClick: openAdminPanel }));
+    admin.appendChild(rowLink("chart", "모임 현황", { onClick: openStatsPanel }));
     body.appendChild(admin);
-    body.appendChild(elem("p", "box-note", "Only admins see this section."));
+    body.appendChild(elem("p", "box-note", "관리자에게만 보이는 부분이에요."));
   }
 
   const footer = elem("p", "you-footer");
-  footer.appendChild(text("Cenacle is open source. "));
-  const repo = link(null, "Run your own or contribute on GitHub.", "https://github.com/JustinSwain/cenacle");
+  footer.appendChild(text("이 앱은 오픈소스 Cenacle(MIT)을 한국어로 고친 것입니다. "));
+  const repo = link(null, "원본 보기(GitHub)", "https://github.com/JustinSwain/cenacle");
   repo.target = "_blank";
   repo.rel = "noopener noreferrer";
   footer.appendChild(repo);
@@ -1005,14 +1010,14 @@ function rowLink(iconName, label, { href, onClick, danger = false } = {}) {
 function renderMyRequests(box, requests) {
   box.replaceChildren();
   if (!requests) {
-    box.appendChild(elem("p", "box-empty", "Loading..."));
+    box.appendChild(elem("p", "box-empty", "불러오는 중..."));
     return;
   }
   setTabDot("you", requests.some((r) => r.isNew));
   const open = requests.filter((r) => r.status === "open");
   if (open.length === 0) {
-    const empty = elem("p", "box-empty", "You have no active requests. ");
-    empty.appendChild(link("inline-link", "Share one", "#/new"));
+    const empty = elem("p", "box-empty", "올린 기도제목이 없어요. ");
+    empty.appendChild(link("inline-link", "기도제목 올리기", "#/new"));
     box.appendChild(empty);
     return;
   }
@@ -1027,8 +1032,8 @@ function renderMyRequests(box, requests) {
     const note = replyNote(req);
     if (note) item.appendChild(note);
     const actions = elem("div", "modal-actions");
-    actions.appendChild(link("btn-secondary btn-small", "Post update", `#/r/${req.id}`));
-    actions.appendChild(button("btn-secondary btn-small", "Move to Log", () => openLogSheet(req, {
+    actions.appendChild(link("btn-secondary btn-small", "소식 올리기", `#/r/${req.id}`));
+    actions.appendChild(button("btn-secondary btn-small", "기도 기록으로", () => openLogSheet(req, {
       onDone: () => { if (isCurrent("you")) showYou(); },
     })));
     item.appendChild(actions);
@@ -1066,9 +1071,9 @@ function setThemeChoice(choice) {
 function themeControl() {
   const group = elem("div", "segmented in-you");
   group.setAttribute("role", "group");
-  group.setAttribute("aria-label", "Light or dark");
+  group.setAttribute("aria-label", "밝게 또는 어둡게");
   const current = storedTheme() || "system";
-  for (const [value, label] of [["system", "System"], ["light", "Light"], ["dark", "Dark"]]) {
+  for (const [value, label] of [["system", "기기 설정"], ["light", "밝게"], ["dark", "어둡게"]]) {
     const opt = button(null, label, () => {
       setThemeChoice(value);
       for (const b of group.children) b.setAttribute("aria-pressed", b === opt ? "true" : "false");
@@ -1079,7 +1084,37 @@ function themeControl() {
   return group;
 }
 
+// 글자 크기: 기본은 '크게'. 어르신이 바로 읽을 수 있게 처음부터 크게 보여 준다.
+function storedTextSize() {
+  try {
+    const v = localStorage.getItem(TEXT_SIZE_KEY);
+    return v === "normal" || v === "xlarge" ? v : "large";
+  } catch { return "large"; }
+}
+
+function applyTextSize(size) {
+  document.documentElement.setAttribute("data-text-size", size);
+}
+
+function textSizeControl() {
+  const group = elem("div", "segmented in-you");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "글자 크기");
+  const current = storedTextSize();
+  for (const [value, label] of [["normal", "보통"], ["large", "크게"], ["xlarge", "아주 크게"]]) {
+    const opt = button(null, label, () => {
+      try { localStorage.setItem(TEXT_SIZE_KEY, value); } catch { /* ignore */ }
+      applyTextSize(value);
+      for (const b of group.children) b.setAttribute("aria-pressed", b === opt ? "true" : "false");
+    });
+    opt.setAttribute("aria-pressed", current === value ? "true" : "false");
+    group.appendChild(opt);
+  }
+  return group;
+}
+
 function initTheme() {
+  applyTextSize(storedTextSize());
   applyTheme(storedTheme() || (systemPrefersDark() ? "dark" : "light"));
   if (window.matchMedia) {
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
@@ -1104,20 +1139,20 @@ async function loadMembers() {
 
 function updateGroupSub() {
   el.groupSub.replaceChildren(
-    text(state.members ? plural(state.members.length, "member", "members") : "Group members"),
+    text(state.members ? `구성원 ${state.members.length}명` : "모임 구성원"),
     icon("chevron"),
   );
 }
 
 function showMembers() {
   const view = el.views.members;
-  view.replaceChildren(subBar("Group members"));
+  view.replaceChildren(subBar("모임 구성원"));
   const body = elem("div", "view-body");
 
   const hero = elem("section", "members-hero");
   hero.appendChild(elem("span", "group-mark", initialOf(GROUP_NAME)));
   hero.appendChild(elem("h2", null, GROUP_NAME));
-  const count = elem("p", null, state.members ? plural(state.members.length, "member", "members") : "Loading...");
+  const count = elem("p", null, state.members ? `구성원 ${state.members.length}명` : "불러오는 중...");
   hero.appendChild(count);
   body.appendChild(hero);
 
@@ -1128,11 +1163,11 @@ function showMembers() {
   const lock = elem("span", "privacy-icon");
   lock.appendChild(icon("lock"));
   privacy.appendChild(lock);
-  privacy.appendChild(elem("strong", null, "Only people in this group have access to our prayer requests."));
+  privacy.appendChild(elem("strong", null, "이 모임 구성원만 우리 기도제목을 볼 수 있어요."));
   privacy.appendChild(elem("p", null,
-    "New members join only by a personal invite from an admin. When someone leaves, their access ends right away."));
+    "새 구성원은 관리자가 보낸 개인 초대로만 들어올 수 있어요. 모임을 떠나면 바로 볼 수 없게 돼요."));
   if (isAdmin()) {
-    const manage = button("btn-secondary", "Manage invites & roles", openAdminPanel);
+    const manage = button("btn-secondary", "초대와 권한 관리", openAdminPanel);
     manage.style.marginTop = "8px";
     privacy.appendChild(manage);
   }
@@ -1142,13 +1177,13 @@ function showMembers() {
   const fill = () => {
     list.replaceChildren();
     for (const member of state.members || []) list.appendChild(memberRow(member));
-    count.textContent = plural((state.members || []).length, "member", "members");
+    count.textContent = `구성원 ${(state.members || []).length}명`;
   };
   if (state.members) fill();
   loadMembers()
     .then(() => { if (isCurrent("members")) fill(); })
     .catch((err) => {
-      if (!state.members && isCurrent("members")) count.textContent = errorText(err, "Could not load the members.");
+      if (!state.members && isCurrent("members")) count.textContent = errorText(err, "구성원 목록을 불러오지 못했어요.");
     });
 }
 
@@ -1158,13 +1193,13 @@ function memberRow(member) {
   const textCol = elem("span", "member-text");
   const nameRow = elem("span", "member-name-row");
   nameRow.appendChild(elem("span", "member-name", member.name));
-  if (member.isSelf) nameRow.appendChild(elem("span", "member-you", "(you)"));
+  if (member.isSelf) nameRow.appendChild(elem("span", "member-you", "(나)"));
   // Roles are an admin concern; members just see who is in the group.
-  if (isAdmin() && member.role === "admin") nameRow.appendChild(elem("span", "tag-admin", "Admin"));
+  if (isAdmin() && member.role === "admin") nameRow.appendChild(elem("span", "tag-admin", "관리자"));
   textCol.appendChild(nameRow);
   if (member.joinedAt) {
     textCol.appendChild(elem("span", "member-joined",
-      `Joined ${new Date(member.joinedAt).toLocaleDateString(undefined, { month: "long", year: "numeric" })}`));
+      `${new Date(member.joinedAt).toLocaleDateString("ko-KR", { month: "long", year: "numeric" })} 참여`));
   }
   li.appendChild(textCol);
   return li;
@@ -1174,7 +1209,7 @@ function memberRow(member) {
 
 async function showThread(id) {
   const view = el.views.thread;
-  view.replaceChildren(subBar("Request"), elem("p", "modal-loading", "Loading..."));
+  view.replaceChildren(subBar("기도제목"), elem("p", "modal-loading", "불러오는 중..."));
   try {
     const data = await api(`/requests/${id}`);
     if (!isCurrent("thread", id)) return;
@@ -1184,9 +1219,9 @@ async function showThread(id) {
   } catch (err) {
     if (err.status === 401) return handleExpiredSession();
     if (!isCurrent("thread", id)) return;
-    view.replaceChildren(subBar("Request"), elem("p", "modal-loading", err.status === 404
-      ? "This request is no longer here. It may have been removed."
-      : errorText(err, "Could not load this request.")));
+    view.replaceChildren(subBar("기도제목"), elem("p", "modal-loading", err.status === 404
+      ? "이 기도제목은 더 이상 없어요. 지워졌을 수 있어요."
+      : errorText(err, "이 기도제목을 불러오지 못했어요.")));
   }
 }
 
@@ -1194,8 +1229,8 @@ function renderThread(req, { draft = "" } = {}) {
   const view = el.views.thread;
   const logged = req.status === "answered";
   const canManage = req.isMine || isAdmin();
-  const actions = canManage ? [iconButton("more", "Request options", () => openThreadMenu(req))] : [];
-  view.replaceChildren(subBar(logged ? "Prayer Log" : "Request", { actions }));
+  const actions = canManage ? [iconButton("more", "기도제목 메뉴", () => openThreadMenu(req))] : [];
+  view.replaceChildren(subBar(logged ? "기도 기록" : "기도제목", { actions }));
 
   const body = elem("div", "view-body");
   const post = elem("article", "thread-post");
@@ -1203,11 +1238,11 @@ function renderThread(req, { draft = "" } = {}) {
   const authorRow = elem("div", "author-row");
   authorRow.appendChild(avatar(req.author, req.authorId, "lg"));
   const who = elem("div");
-  who.appendChild(elem("p", "author-name", req.isMine ? `${req.author} (you)` : req.author));
+  who.appendChild(elem("p", "author-name", req.isMine ? `${req.author} (나)` : req.author));
   let meta = req.category && req.category !== "general"
     ? `${categoryLabel(req.category)} · ${longDate(req.createdAt)}`
     : longDate(req.createdAt);
-  if (req.editedAt) meta += " · edited";
+  if (req.editedAt) meta += " · 고침";
   who.appendChild(elem("p", "author-meta", meta));
   authorRow.appendChild(who);
   post.appendChild(authorRow);
@@ -1217,7 +1252,7 @@ function renderThread(req, { draft = "" } = {}) {
 
   if (logged) {
     if (req.answerNote) post.appendChild(closingNote(req));
-    if (req.answeredAt) post.appendChild(elem("p", "author-meta", `Moved to the Prayer Log on ${shortDate(req.answeredAt)}`));
+    if (req.answeredAt) post.appendChild(elem("p", "author-meta", `${shortDate(req.answeredAt)}에 기도 기록으로 옮김`));
   }
 
   if (req.isMine) {
@@ -1233,17 +1268,17 @@ function renderThread(req, { draft = "" } = {}) {
     if (count) post.appendChild(count);
   } else if (req.hasViewerPrayed) {
     const mark = elem("p", "prayed-mark");
-    mark.append(icon("check"), text("You prayed for this"));
+    mark.append(icon("check"), text("기도했어요"));
     post.appendChild(mark);
   }
   body.appendChild(post);
 
-  body.appendChild(elem("h3", "section-head", "Updates & encouragement"));
+  body.appendChild(elem("h3", "section-head", "소식과 격려"));
   const updates = req.updates || [];
   if (updates.length === 0) {
     body.appendChild(elem("p", "empty-replies", req.isMine
-      ? "No updates yet. Share how things are going whenever you're ready."
-      : "No replies yet."));
+      ? "아직 소식이 없어요. 형편이 바뀌면 언제든 나눠 주세요."
+      : "아직 답글이 없어요."));
   } else {
     const list = elem("ol", "replies");
     for (const u of updates) list.appendChild(renderReply(u, req));
@@ -1263,7 +1298,7 @@ function renderReply(update, req) {
   const main = elem("div", "reply-main");
   const meta = elem("div", "reply-meta");
   meta.appendChild(elem("span", "post-author", update.author));
-  if (update.authorId === req.authorId) meta.appendChild(elem("span", "tag-update", "Update"));
+  if (update.authorId === req.authorId) meta.appendChild(elem("span", "tag-update", "소식"));
   meta.appendChild(elem("span", "post-time", `· ${relTime(update.createdAt)}`));
   main.appendChild(meta);
   main.appendChild(elem("p", "reply-body", update.body));
@@ -1273,13 +1308,13 @@ function renderReply(update, req) {
 
 function renderComposer(req, draft) {
   const form = elem("form", "composer");
-  const label = elem("label", "visually-hidden", req.isMine ? "Share an update" : "Write an encouragement");
+  const label = elem("label", "visually-hidden", req.isMine ? "소식 나누기" : "격려 글 쓰기");
   label.htmlFor = "reply-field";
   const field = elem("textarea");
   field.id = "reply-field";
   field.rows = 1;
   field.maxLength = 2000;
-  field.placeholder = req.isMine ? "Share an update..." : "Write an encouragement...";
+  field.placeholder = req.isMine ? "소식을 나눠 주세요..." : "격려의 말을 남겨 주세요...";
   field.value = draft;
   const grow = () => {
     field.style.height = "auto";
@@ -1289,7 +1324,7 @@ function renderComposer(req, draft) {
 
   const send = button("send-btn", null);
   send.type = "submit";
-  send.setAttribute("aria-label", "Send");
+  send.setAttribute("aria-label", "보내기");
   send.appendChild(icon("arrow"));
   form.append(label, field, send);
 
@@ -1305,7 +1340,7 @@ function renderComposer(req, draft) {
       window.scrollTo(0, document.body.scrollHeight);
     } catch (err) {
       if (err.status === 401) return handleExpiredSession();
-      showToast(errorText(err, "Could not post that. Try again."));
+      showToast(errorText(err, "올리지 못했어요. 다시 해 주세요."));
       send.disabled = false;
     }
   });
@@ -1314,18 +1349,18 @@ function renderComposer(req, draft) {
 
 function openThreadMenu(req) {
   openModal((modal) => {
-    modalHeader(modal, "Request options");
+    modalHeader(modal, "기도제목 메뉴");
     const menu = elem("div", "menu-list");
     if (req.isMine && req.status === "open") {
       const edit = button("menu-item", null, () => { location.hash = `#/edit/${req.id}`; });
-      edit.append(icon("edit"), text("Edit request"));
+      edit.append(icon("edit"), text("기도제목 고치기"));
       menu.appendChild(edit);
       const move = button("menu-item", null, () => openLogSheet(req));
-      move.append(icon("book"), text("Move to Prayer Log"));
+      move.append(icon("book"), text("기도 기록으로 옮기기"));
       menu.appendChild(move);
     }
     const remove = button("menu-item is-danger", null, () => openRemoveConfirm(req, { admin: !req.isMine }));
-    remove.append(icon("trash"), text(req.isMine ? "Remove request" : "Remove for everyone (admin)"));
+    remove.append(icon("trash"), text(req.isMine ? "기도제목 지우기" : "모두에게서 지우기 (관리자)"));
     menu.appendChild(remove);
     modal.appendChild(menu);
   });
@@ -1335,21 +1370,21 @@ function openThreadMenu(req) {
 // praise report, or why it no longer needs to stay active.
 function openLogSheet(req, { onDone } = {}) {
   const build = (modal) => {
-    modalHeader(modal, "Move to Prayer Log?");
+    modalHeader(modal, "기도 기록으로 옮길까요?");
     modal.appendChild(elem("p", "sheet-text",
-      `"${req.title}" will leave Active and stay readable in the Prayer Log, where the group can look back on it.`));
+      `"${req.title}"을(를) 진행 중 목록에서 빼서 기도 기록에 남겨요. 모임이 나중에 돌아볼 수 있어요.`));
     const form = elem("form", "stack");
     const note = elem("textarea", "field-input field-textarea");
     note.maxLength = 2000;
     note.rows = 3;
-    note.placeholder = "A final update, praise report, or why it is closing";
-    form.appendChild(labeled("Closing note (optional)", note));
+    note.placeholder = "마지막 소식, 감사 나눔, 또는 마무리하는 이유";
+    form.appendChild(labeled("마무리 글 (안 써도 돼요)", note));
     const errLine = elem("p", "form-error");
     errLine.hidden = true;
     form.appendChild(errLine);
     const actions = elem("div", "modal-actions");
-    actions.appendChild(button("btn-secondary", "Cancel", closeModal));
-    const confirm = elem("button", "btn-primary", "Move to Log");
+    actions.appendChild(button("btn-secondary", "취소", closeModal));
+    const confirm = elem("button", "btn-primary", "기도 기록으로 옮기기");
     confirm.type = "submit";
     actions.appendChild(confirm);
     form.appendChild(actions);
@@ -1363,12 +1398,12 @@ function openLogSheet(req, { onDone } = {}) {
           body: { answerNote: note.value.trim() },
         });
         closeModal();
-        showToast("Moved to the Prayer Log.");
+        showToast("기도 기록으로 옮겼어요.");
         if (onDone) onDone(data.request);
         else if (isCurrent("thread", req.id)) renderThread(data.request);
       } catch (err) {
         if (err.status === 401) { closeModal(); return handleExpiredSession(); }
-        showFormError(errLine, errorText(err, "Could not move that. Try again."));
+        showFormError(errLine, errorText(err, "옮기지 못했어요. 다시 해 주세요."));
         confirm.disabled = false;
       }
     });
@@ -1380,26 +1415,26 @@ function openLogSheet(req, { onDone } = {}) {
 
 function openRemoveConfirm(req, { admin = false } = {}) {
   renderModalContent((modal) => {
-    modalHeader(modal, "Remove request?");
+    modalHeader(modal, "기도제목을 지울까요?");
     modal.appendChild(elem("p", "sheet-text", admin
-      ? `Remove "${req.title}" from everyone's feed?`
-      : `Remove "${req.title}" from the group?`));
-    modal.appendChild(elem("p", "sheet-note", "It will disappear from every feed. An admin can restore it later."));
+      ? `"${req.title}"을(를) 모든 사람의 목록에서 지울까요?`
+      : `"${req.title}"을(를) 모임에서 지울까요?`));
+    modal.appendChild(elem("p", "sheet-note", "모든 목록에서 사라져요. 나중에 관리자가 되살릴 수 있어요."));
     const errLine = elem("p", "form-error");
     errLine.hidden = true;
     modal.appendChild(errLine);
     const actions = elem("div", "modal-actions");
-    actions.appendChild(button("btn-secondary", "Cancel", closeModal));
-    const confirm = button("btn-danger", "Remove", async () => {
+    actions.appendChild(button("btn-secondary", "취소", closeModal));
+    const confirm = button("btn-danger", "지우기", async () => {
       confirm.disabled = true;
       try {
         await api(`/requests/${req.id}/archive`, { method: "POST" });
         closeModal();
-        showToast("Request removed.");
+        showToast("기도제목을 지웠어요.");
         goBack();
       } catch (err) {
         if (err.status === 401) { closeModal(); return handleExpiredSession(); }
-        showFormError(errLine, errorText(err, "Could not remove that. Try again."));
+        showFormError(errLine, errorText(err, "지우지 못했어요. 다시 해 주세요."));
         confirm.disabled = false;
       }
     });
@@ -1416,20 +1451,20 @@ async function showCompose(editId) {
     renderCompose(view, {});
     return;
   }
-  view.replaceChildren(subBar("Edit request"), elem("p", "modal-loading", "Loading..."));
+  view.replaceChildren(subBar("기도제목 고치기"), elem("p", "modal-loading", "불러오는 중..."));
   try {
     const data = await api(`/requests/${editId}`);
     if (!isCurrent("compose")) return;
     const req = data.request;
     if (!req.isMine || req.status !== "open") {
-      view.replaceChildren(subBar("Edit request"), elem("p", "modal-loading",
-        "Only the author can edit an active request. Add an update instead."));
+      view.replaceChildren(subBar("기도제목 고치기"), elem("p", "modal-loading",
+        "진행 중인 기도제목은 쓴 사람만 고칠 수 있어요. 대신 소식을 올려 주세요."));
       return;
     }
     renderCompose(view, { editId, initial: req });
   } catch (err) {
     if (err.status === 401) return handleExpiredSession();
-    view.replaceChildren(subBar("Edit request"), elem("p", "modal-loading", errorText(err, "Could not load this request.")));
+    view.replaceChildren(subBar("기도제목 고치기"), elem("p", "modal-loading", errorText(err, "이 기도제목을 불러오지 못했어요.")));
   }
 }
 
@@ -1438,9 +1473,9 @@ function renderCompose(view, { editId = null, initial = {} }) {
   const formId = "compose-form";
 
   const bar = elem("header", "sub-bar compose-bar");
-  bar.appendChild(button("text-btn", "Cancel", () => goBack()));
-  bar.appendChild(elem("h1", "sub-title", editId ? "Edit request" : "New request"));
-  const submit = elem("button", "pill-btn", editId ? "Save" : "Share");
+  bar.appendChild(button("text-btn", "취소", () => goBack()));
+  bar.appendChild(elem("h1", "sub-title", editId ? "기도제목 고치기" : "새 기도제목"));
+  const submit = elem("button", "pill-btn", editId ? "저장" : "올리기");
   submit.type = "submit";
   submit.setAttribute("form", formId);
   bar.appendChild(submit);
@@ -1452,23 +1487,23 @@ function renderCompose(view, { editId = null, initial = {} }) {
   const row = elem("div", "compose-row");
   row.appendChild(avatar(state.member?.name, state.member?.id));
   const fields = elem("div", "compose-fields");
-  const titleLabel = elem("label", "visually-hidden", "Title");
+  const titleLabel = elem("label", "visually-hidden", "제목");
   titleLabel.htmlFor = "compose-title";
   const title = elem("input", "compose-title");
   title.id = "compose-title";
   title.type = "text";
   title.maxLength = 120;
   title.required = true;
-  title.placeholder = "What can we pray for?";
+  title.placeholder = "무엇을 위해 기도할까요?";
   title.value = initial.title || "";
-  const bodyLabel = elem("label", "visually-hidden", "Details");
+  const bodyLabel = elem("label", "visually-hidden", "내용");
   bodyLabel.htmlFor = "compose-body";
   const body = elem("textarea", "compose-body");
   body.id = "compose-body";
   body.rows = 6;
   body.maxLength = 4000;
   body.required = true;
-  body.placeholder = "Share as much or as little as you'd like...";
+  body.placeholder = "나누고 싶은 만큼 편하게 써 주세요...";
   body.value = initial.body || "";
   fields.append(titleLabel, title, bodyLabel, body);
   row.appendChild(fields);
@@ -1476,7 +1511,7 @@ function renderCompose(view, { editId = null, initial = {} }) {
 
   let category = initial.category && initial.category !== "general" ? initial.category : "general";
   const topics = elem("fieldset", "topic-set");
-  topics.appendChild(elem("legend", null, "Topic · optional"));
+  topics.appendChild(elem("legend", null, "주제 · 안 골라도 돼요"));
   const chips = elem("div", "topic-chips");
   for (const topic of TOPICS) {
     const chip = button("topic-chip", topic.label, () => {
@@ -1494,17 +1529,16 @@ function renderCompose(view, { editId = null, initial = {} }) {
     const who = elem("div", "info-row");
     who.appendChild(icon("lock"));
     const whoText = elem("span");
-    whoText.appendChild(text("Only the "));
     whoText.appendChild(link("inline-link", state.members
-      ? `${plural(state.members.length, "member", "members")} of ${GROUP_NAME}`
-      : `members of ${GROUP_NAME}`, "#/members"));
-    whoText.appendChild(text(" can see this."));
+      ? `${GROUP_NAME} 구성원 ${state.members.length}명`
+      : `${GROUP_NAME} 구성원`, "#/members"));
+    whoText.appendChild(text("만 볼 수 있어요."));
     who.appendChild(whoText);
     info.appendChild(who);
     const later = elem("div", "info-row");
     later.appendChild(icon("book"));
     later.appendChild(elem("span", null,
-      "Post updates as things change. When it's resolved, move it to the Prayer Log with a closing note."));
+      "형편이 바뀌면 소식을 올려 주세요. 응답되면 마무리 글과 함께 기도 기록으로 옮기면 돼요."));
     info.appendChild(later);
     form.appendChild(info);
   }
@@ -1517,7 +1551,7 @@ function renderCompose(view, { editId = null, initial = {} }) {
     e.preventDefault();
     const payload = { title: title.value.trim(), body: body.value.trim(), category };
     if (!payload.title || !payload.body) {
-      showFormError(errLine, "Please add a title and a few words.");
+      showFormError(errLine, "제목과 내용을 조금 써 주세요.");
       return;
     }
     submit.disabled = true;
@@ -1529,7 +1563,7 @@ function renderCompose(view, { editId = null, initial = {} }) {
       location.replace(`#/r/${data.request.id}`);
     } catch (err) {
       if (err.status === 401) return handleExpiredSession();
-      showFormError(errLine, errorText(err, "Could not save that. Try again."));
+      showFormError(errLine, errorText(err, "저장하지 못했어요. 다시 해 주세요."));
       submit.disabled = false;
     }
   });
@@ -1545,7 +1579,7 @@ function renderCompose(view, { editId = null, initial = {} }) {
 async function showPray() {
   const cached = readFeedCache("open");
   if (cached) startPrayQueue(cached);
-  else renderPrayMessage("Loading...");
+  else renderPrayMessage("불러오는 중...");
   try {
     const list = await fetchList("open");
     // Rebuild only if the member has not started yet, so a refresh never
@@ -1553,7 +1587,7 @@ async function showPray() {
     if (isCurrent("pray") && (!cached || state.pray?.index === 0)) startPrayQueue(list);
   } catch (err) {
     if (err.status === 401) return handleExpiredSession();
-    if (!cached && isCurrent("pray")) renderPrayMessage(errorText(err, "Could not load the requests."));
+    if (!cached && isCurrent("pray")) renderPrayMessage(errorText(err, "기도제목을 불러오지 못했어요."));
   }
 }
 
@@ -1568,10 +1602,10 @@ function startPrayQueue(list) {
 function prayHead(subtitle) {
   const head = elem("header", "pray-head");
   const titles = elem("div", "pray-head-text");
-  titles.appendChild(elem("h1", "sub-title", "Prayer time"));
+  titles.appendChild(elem("h1", "sub-title", "기도 시간"));
   titles.appendChild(elem("p", "author-meta", subtitle));
   head.appendChild(titles);
-  head.appendChild(iconButton("close", "End prayer time", () => goBack()));
+  head.appendChild(iconButton("close", "기도 시간 마치기", () => goBack()));
   return head;
 }
 
@@ -1586,13 +1620,13 @@ function renderPray() {
   view.replaceChildren();
 
   if (queue.length === 0) {
-    view.appendChild(prayHead("Nothing to pray through"));
-    view.appendChild(prayDone("There are no requests from others right now.",
-      "Check back soon, or share one of your own."));
+    view.appendChild(prayHead("기도할 제목이 없어요"));
+    view.appendChild(prayDone("지금은 다른 분들의 기도제목이 없어요.",
+      "조금 뒤 다시 와 보시거나, 내 기도제목을 올려 주세요."));
     return;
   }
 
-  view.appendChild(prayHead(done ? "All done" : `${index + 1} of ${plural(queue.length, "active request", "active requests")}`));
+  view.appendChild(prayHead(done ? "모두 마쳤어요" : `기도제목 ${queue.length}개 중 ${index + 1}번째`));
   if (queue.length <= 12) {
     const progress = elem("div", "pray-progress");
     progress.setAttribute("aria-hidden", "true");
@@ -1603,7 +1637,7 @@ function renderPray() {
   }
 
   if (done) {
-    view.appendChild(prayDone("You've prayed through every active request", "“Pray without ceasing.”\n1 Thessalonians 5:17"));
+    view.appendChild(prayDone("모든 기도제목을 위해 기도했어요", "“쉬지 말고 기도하라”\n데살로니가전서 5:17"));
     return;
   }
 
@@ -1623,7 +1657,7 @@ function renderPray() {
   card.appendChild(bodyText);
   if (req.latestUpdate) {
     const update = elem("div", "post-update");
-    update.appendChild(elem("span", "update-label", "Latest update"));
+    update.appendChild(elem("span", "update-label", "최근 소식"));
     update.appendChild(elem("span", "post-update-text", req.latestUpdate.snippet));
     card.appendChild(update);
   }
@@ -1635,9 +1669,9 @@ function renderPray() {
     state.pray.index += 1;
     renderPray();
   });
-  amen.append(text("Amen · next"), icon("arrow"));
+  amen.append(text("아멘 · 다음"), icon("arrow"));
   actions.appendChild(amen);
-  actions.appendChild(button("text-btn", "Skip for now", () => {
+  actions.appendChild(button("text-btn", "건너뛰기", () => {
     state.pray.index += 1;
     renderPray();
   }));
@@ -1663,7 +1697,7 @@ async function prayInBackground(req) {
     req.hasViewerPrayed = false;
     updateCachedRequest(req.id, (r) => { r.hasViewerPrayed = false; });
     if (err.status === 401) return handleExpiredSession();
-    showToast(`Could not record your prayer for "${req.title}".`);
+    showToast(`"${req.title}" 기도를 기록하지 못했어요.`);
   }
 }
 
@@ -1677,9 +1711,9 @@ function prayDone(heading, note) {
   p.style.whiteSpace = "pre-line";
   done.appendChild(p);
   const actions = elem("div", "pray-done-actions");
-  actions.appendChild(link("pray-big", "Back to requests", "#/"));
+  actions.appendChild(link("pray-big", "기도제목 목록으로", "#/"));
   if (state.pray?.queue.length) {
-    actions.appendChild(button("text-btn", "Start over", () => {
+    actions.appendChild(button("text-btn", "처음부터 다시", () => {
       state.pray.index = 0;
       renderPray();
     }));
@@ -1730,33 +1764,33 @@ function modalHeader(parent, titleText) {
   const h = elem("h2", "modal-title", titleText);
   h.id = "modal-title";
   header.appendChild(h);
-  header.appendChild(iconButton("close", "Close", () => closeModal(), "modal-close"));
+  header.appendChild(iconButton("close", "닫기", () => closeModal(), "modal-close"));
   parent.appendChild(header);
 }
 
 function openEditName() {
   openModal((modal) => {
-    modalHeader(modal, "Your name");
+    modalHeader(modal, "내 이름");
     const form = elem("form", "stack");
     const field = elem("input", "field-input");
     field.type = "text";
     field.maxLength = 40;
     field.required = true;
     field.value = state.member?.name || "";
-    form.appendChild(labeled("How your name appears to the group", field));
+    form.appendChild(labeled("모임에 보이는 이름", field));
     const errLine = elem("p", "form-error");
     errLine.hidden = true;
     form.appendChild(errLine);
     const actions = elem("div", "modal-actions");
-    actions.appendChild(button("btn-secondary", "Cancel", closeModal));
-    const save = elem("button", "btn-primary", "Save");
+    actions.appendChild(button("btn-secondary", "취소", closeModal));
+    const save = elem("button", "btn-primary", "저장");
     save.type = "submit";
     actions.appendChild(save);
     form.appendChild(actions);
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const name = field.value.trim();
-      if (!name) return showFormError(errLine, "Please enter a name.");
+      if (!name) return showFormError(errLine, "이름을 써 주세요.");
       save.disabled = true;
       try {
         await updateName(name);
@@ -1765,7 +1799,7 @@ function openEditName() {
         if (isCurrent("you")) showYou();
       } catch (err) {
         if (err.status === 401) { closeModal(); return handleExpiredSession(); }
-        showFormError(errLine, errorText(err, "Could not save your name."));
+        showFormError(errLine, errorText(err, "이름을 저장하지 못했어요."));
         save.disabled = false;
       }
     });
@@ -1777,12 +1811,12 @@ function openEditName() {
 // cannot tap it by accident and lock themselves out.
 function openSignOut() {
   openModal((modal) => {
-    modalHeader(modal, "Sign out?");
+    modalHeader(modal, "로그아웃할까요?");
     modal.appendChild(elem("p", "sheet-text",
-      "Sign out on this device? You will need your personal link or code to get back in."));
+      "이 기기에서 로그아웃할까요? 다시 들어오려면 개인 링크나 코드가 필요해요."));
     const actions = elem("div", "modal-actions");
-    actions.appendChild(button("btn-secondary", "Cancel", closeModal));
-    actions.appendChild(button("btn-danger", "Sign out", () => {
+    actions.appendChild(button("btn-secondary", "취소", closeModal));
+    actions.appendChild(button("btn-danger", "로그아웃", () => {
       clearSession();
       closeModal({ restoreFocus: false });
       history.replaceState(null, "", location.pathname);
@@ -1827,11 +1861,11 @@ function maybeShowOnboarding() {
 function howItWorksList() {
   const ul = elem("ul", "info-list");
   const points = [
-    "Share a request and the group can pray over it.",
-    "Tap Pray to let someone know you are lifting them up. Only they see your name.",
-    "Use Prayer time to pray through each active request, one at a time.",
-    "Post updates, and move a request to the Prayer Log with a closing note.",
-    "Your requests, prayers, and updates stay inside this group.",
+    "기도제목을 올리면 모임 식구들이 함께 기도해요.",
+    "‘기도하기’를 누르면 그분께 기도했다고 알려져요. 내 이름은 그분에게만 보여요.",
+    "‘기도 시간’에서는 기도제목을 하나씩 넘기며 기도할 수 있어요.",
+    "형편이 바뀌면 소식을 올리고, 응답되면 마무리 글과 함께 기도 기록으로 옮겨요.",
+    "기도제목과 기도, 소식은 이 모임 안에서만 보여요.",
   ];
   for (const p of points) ul.appendChild(elem("li", null, p));
   return ul;
@@ -1854,12 +1888,12 @@ function screenshotSlot(src, altText) {
 // shown only inside the authenticated onboarding flow, never on the public gate.
 function codeCopyBlock(code) {
   const box = elem("div", "code-copy");
-  box.appendChild(elem("span", "code-copy-label", "Your code"));
+  box.appendChild(elem("span", "code-copy-label", "내 코드"));
   box.appendChild(elem("code", "code-copy-value", code));
-  const btn = button("btn-secondary code-copy-btn", "Copy", async () => {
+  const btn = button("btn-secondary code-copy-btn", "복사", async () => {
     const ok = await copyTextValue(code);
-    btn.textContent = ok ? "Copied" : "Select and copy";
-    setTimeout(() => { btn.textContent = "Copy"; }, 2000);
+    btn.textContent = ok ? "복사했어요" : "길게 눌러 복사";
+    setTimeout(() => { btn.textContent = "복사"; }, 2000);
   });
   box.appendChild(btn);
   return box;
@@ -1868,35 +1902,35 @@ function codeCopyBlock(code) {
 function addToHomeBlock(alreadyInstalledNote = false) {
   const wrap = elem("div", "home-help");
   wrap.appendChild(elem("p", "info-lead",
-    `Add ${GROUP_NAME} to your home screen so you can open it in one tap.`));
+    `${GROUP_NAME}을(를) 휴대폰 홈 화면에 추가하면 한 번 눌러 바로 열 수 있어요.`));
   if (!alreadyInstalledNote) {
     wrap.appendChild(elem("p", "info-note",
-      "On iPhone the home-screen app asks for your code the first time you open " +
-      "it. Copy your code now, then paste it once there — after that you'll " +
-      "stay signed in."));
+      "아이폰에서는 홈 화면 앱을 처음 열 때 코드를 한 번 물어봐요. " +
+      "지금 코드를 복사해 두었다가 그때 한 번만 붙여 넣으면 " +
+      "그다음부터는 계속 로그인돼 있어요."));
   }
   if (lastCode) wrap.appendChild(codeCopyBlock(lastCode));
 
   const ios = elem("div", "home-steps");
-  ios.appendChild(elem("h4", "home-os", "iPhone or iPad (Safari)"));
+  ios.appendChild(elem("h4", "home-os", "아이폰·아이패드 (사파리)"));
   const iosOl = elem("ol", "info-list");
-  iosOl.appendChild(elem("li", null, "Tap the Share button (the square with an up arrow)."));
-  iosOl.appendChild(elem("li", null, "Scroll down and tap Add to Home Screen."));
-  iosOl.appendChild(elem("li", null, `Tap Add. A ${GROUP_NAME} icon appears on your home screen.`));
+  iosOl.appendChild(elem("li", null, "아래쪽의 공유 버튼(네모에 위쪽 화살표)을 누르세요."));
+  iosOl.appendChild(elem("li", null, "아래로 내려서 ‘홈 화면에 추가’를 누르세요."));
+  iosOl.appendChild(elem("li", null, `‘추가’를 누르면 홈 화면에 ${GROUP_NAME} 아이콘이 생겨요.`));
   ios.appendChild(iosOl);
   ios.appendChild(screenshotSlot("screenshots/ios-add-home.png",
-    "iPhone: tap Share, then Add to Home Screen."));
+    "아이폰: 공유 → 홈 화면에 추가"));
   wrap.appendChild(ios);
 
   const android = elem("div", "home-steps");
-  android.appendChild(elem("h4", "home-os", "Android (Chrome)"));
+  android.appendChild(elem("h4", "home-os", "안드로이드·갤럭시 (크롬 또는 삼성 인터넷)"));
   const andOl = elem("ol", "info-list");
-  andOl.appendChild(elem("li", null, "Tap the menu (three dots, top right)."));
-  andOl.appendChild(elem("li", null, "Tap Add to Home screen (or Install app)."));
-  andOl.appendChild(elem("li", null, `Tap Add. A ${GROUP_NAME} icon appears on your home screen.`));
+  andOl.appendChild(elem("li", null, "오른쪽 위(삼성 인터넷은 오른쪽 아래)의 메뉴(점 세 개 또는 줄 세 개)를 누르세요."));
+  andOl.appendChild(elem("li", null, "‘홈 화면에 추가’(또는 ‘앱 설치’)를 누르세요."));
+  andOl.appendChild(elem("li", null, `‘추가’를 누르면 홈 화면에 ${GROUP_NAME} 아이콘이 생겨요.`));
   android.appendChild(andOl);
   android.appendChild(screenshotSlot("screenshots/android-add-home.png",
-    "Android: open the menu, then Add to Home screen."));
+    "안드로이드: 메뉴 → 홈 화면에 추가"));
   wrap.appendChild(android);
 
   return wrap;
@@ -1917,9 +1951,9 @@ function openOnboarding() {
 }
 
 function stepWelcome(modal, ctx) {
-  modalHeader(modal, `Welcome to ${GROUP_NAME}`);
+  modalHeader(modal, `${GROUP_NAME}에 오신 것을 환영해요`);
   modal.appendChild(elem("p", "info-lead",
-    "This is a private space for our group. First, how would you like your name shown to everyone?"));
+    "우리 모임만 쓰는 공간이에요. 먼저, 모임에 보일 이름을 확인해 주세요."));
 
   const form = elem("form", "stack");
   const nameField = elem("input", "field-input");
@@ -1927,10 +1961,10 @@ function stepWelcome(modal, ctx) {
   nameField.maxLength = 40;
   nameField.value = state.member ? state.member.name : "";
   nameField.required = true;
-  form.appendChild(labeled("Your name", nameField));
+  form.appendChild(labeled("내 이름", nameField));
 
   const actions = elem("div", "modal-actions");
-  const next = elem("button", "btn-primary", "Looks good");
+  const next = elem("button", "btn-primary", "좋아요");
   next.type = "submit";
   actions.appendChild(next);
   form.appendChild(actions);
@@ -1953,40 +1987,40 @@ function stepWelcome(modal, ctx) {
 }
 
 function stepHowItWorks(modal, ctx) {
-  modalHeader(modal, "How this works");
+  modalHeader(modal, "이렇게 써요");
   modal.appendChild(howItWorksList());
   const actions = elem("div", "modal-actions");
-  actions.appendChild(button("btn-primary", "Next", ctx.next));
+  actions.appendChild(button("btn-primary", "다음", ctx.next));
   modal.appendChild(actions);
 }
 
 function stepAddHome(modal, ctx) {
-  modalHeader(modal, "Open it like an app");
+  modalHeader(modal, "앱처럼 열기");
   modal.appendChild(addToHomeBlock());
   const actions = elem("div", "modal-actions");
-  actions.appendChild(button("btn-primary", "Done", ctx.finish));
+  actions.appendChild(button("btn-primary", "다 했어요", ctx.finish));
   modal.appendChild(actions);
 }
 
 function openHomeScreenHelp() {
   openModal((modal) => {
-    modalHeader(modal, "Open it like an app");
+    modalHeader(modal, "앱처럼 열기");
     modal.appendChild(addToHomeBlock(true));
   });
 }
 
 function openHelp() {
   openModal((modal) => {
-    modalHeader(modal, "How Cenacle works");
+    modalHeader(modal, "사용 방법");
 
     const how = elem("section", "help-section");
     how.appendChild(howItWorksList());
     modal.appendChild(how);
 
     const about = elem("section", "help-section");
-    about.appendChild(elem("h3", "help-heading", "Privacy"));
+    about.appendChild(elem("h3", "help-heading", "개인정보"));
     about.appendChild(elem("p", "help-note",
-      `Only members of ${GROUP_NAME} can sign in. This app is hosted on a personal Cloudflare account, so share only what you are comfortable storing there.`));
+      `${GROUP_NAME} 구성원만 들어올 수 있어요. 이 앱은 모임 관리자의 클라우드플레어 계정에 저장되니, 그곳에 저장돼도 괜찮은 내용만 나눠 주세요.`));
     modal.appendChild(about);
   });
 }
@@ -1996,8 +2030,8 @@ function openHelp() {
 function openAdminPanel() {
   if (!isAdmin()) return;
   openModal((modal) => {
-    modalHeader(modal, "Members & invites");
-    modal.appendChild(elem("p", "modal-loading", "Loading members..."));
+    modalHeader(modal, "구성원과 초대");
+    modal.appendChild(elem("p", "modal-loading", "구성원 불러오는 중..."));
   });
   void loadAdminPanel();
 }
@@ -2010,23 +2044,23 @@ async function loadAdminPanel(inviteResult = null) {
   } catch (err) {
     if (err.status === 401) { closeModal(); return handleExpiredSession(); }
     renderModalContent((modal) => {
-      modalHeader(modal, "Members & invites");
-      modal.appendChild(elem("p", "modal-loading", errorText(err, "Could not load members.")));
+      modalHeader(modal, "구성원과 초대");
+      modal.appendChild(elem("p", "modal-loading", errorText(err, "구성원을 불러오지 못했어요.")));
     });
   }
 }
 
 function renderAdminPanel(modal, data, inviteResult) {
-  modalHeader(modal, "Members & invites");
+  modalHeader(modal, "구성원과 초대");
   const wrap = elem("div", "admin-dashboard");
   wrap.appendChild(elem("p", "admin-lead",
-    "Manage routine access here. Deployment, secrets, migrations, and backups stay in Cloudflare and the CLI."));
+    "여기서 구성원 초대와 권한을 관리해요. 배포·비밀값·데이터베이스·백업은 클라우드플레어와 명령어로 해요."));
 
   if (inviteResult) wrap.appendChild(renderAdminInvite(inviteResult));
   wrap.appendChild(renderAddMemberForm());
 
   const membersSection = elem("section", "admin-section");
-  membersSection.appendChild(elem("h3", "admin-heading", "Members"));
+  membersSection.appendChild(elem("h3", "admin-heading", "구성원"));
   const members = Array.isArray(data.members) ? data.members : [];
   const list = elem("div", "admin-member-list");
   for (const member of members) list.appendChild(renderAdminMember(member));
@@ -2040,27 +2074,27 @@ function renderAdminPanel(modal, data, inviteResult) {
 
 function renderAddMemberForm() {
   const section = elem("section", "admin-section admin-add-member");
-  section.appendChild(elem("h3", "admin-heading", "Add a member"));
+  section.appendChild(elem("h3", "admin-heading", "구성원 추가"));
   const form = elem("form", "admin-add-form");
   const name = elem("input", "field-input");
   name.type = "text";
   name.maxLength = 40;
-  name.placeholder = "Name";
+  name.placeholder = "이름";
   name.required = true;
-  form.appendChild(labeled("Name", name));
+  form.appendChild(labeled("이름", name));
 
   const roleRow = elem("label", "checkbox-row");
   const role = document.createElement("input");
   role.type = "checkbox";
   roleRow.appendChild(role);
-  roleRow.appendChild(text("Make this person an administrator"));
+  roleRow.appendChild(text("이분을 관리자로 지정"));
   form.appendChild(roleRow);
 
   const error = elem("p", "form-error");
   error.hidden = true;
   form.appendChild(error);
   const actions = elem("div", "modal-actions");
-  const submit = elem("button", "btn-primary", "Create invite");
+  const submit = elem("button", "btn-primary", "초대 만들기");
   submit.type = "submit";
   actions.appendChild(submit);
   form.appendChild(actions);
@@ -2068,7 +2102,7 @@ function renderAddMemberForm() {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const memberName = name.value.trim();
-    if (!memberName) return showFormError(error, "Please enter a name.");
+    if (!memberName) return showFormError(error, "이름을 써 주세요.");
     submit.disabled = true;
     try {
       const result = await api("/admin/members", {
@@ -2078,7 +2112,7 @@ function renderAddMemberForm() {
       await loadAdminPanel({ name: result.member.name, ...result.invite });
     } catch (err) {
       if (err.status === 401) { closeModal(); return handleExpiredSession(); }
-      showFormError(error, errorText(err, "Could not create that invite."));
+      showFormError(error, errorText(err, "초대를 만들지 못했어요."));
       submit.disabled = false;
     }
   });
@@ -2090,13 +2124,13 @@ function renderAddMemberForm() {
 function renderAdminInvite(invite) {
   const box = elem("section", "admin-invite");
   box.setAttribute("role", "status");
-  box.appendChild(elem("h3", "admin-invite-title", `Invite for ${invite.name}`));
+  box.appendChild(elem("h3", "admin-invite-title", `${invite.name} 님 초대`));
   box.appendChild(elem("p", "admin-invite-note",
-    "Copy this now. Cenacle stores only its hash and cannot show this code again."));
+    "지금 복사해 두세요. 이 코드는 다시 보여 드릴 수 없어요(암호화된 값만 저장돼요)."));
   box.appendChild(elem("code", "admin-invite-code", invite.code));
   const actions = elem("div", "admin-invite-actions");
-  actions.appendChild(adminCopyButton(invite.code, "Copy code"));
-  actions.appendChild(adminCopyButton(invite.url, "Copy invite link"));
+  actions.appendChild(adminCopyButton(invite.code, "코드 복사"));
+  actions.appendChild(adminCopyButton(invite.url, "초대 링크 복사"));
   box.appendChild(actions);
   return box;
 }
@@ -2104,7 +2138,7 @@ function renderAdminInvite(invite) {
 function adminCopyButton(value, label) {
   const btn = button("btn-secondary btn-small", label, async () => {
     const copied = await copyTextValue(value);
-    btn.textContent = copied ? "Copied" : "Select and copy";
+    btn.textContent = copied ? "복사했어요" : "길게 눌러 복사";
     setTimeout(() => { btn.textContent = label; }, 2000);
   });
   return btn;
@@ -2134,33 +2168,33 @@ function renderAdminMember(member) {
   const header = elem("div", "admin-member-head");
   header.appendChild(elem("h4", "admin-member-name", member.name));
   const badges = elem("div", "admin-member-badges");
-  if (member.role === "admin") badges.appendChild(elem("span", "admin-badge", "Admin"));
-  if (!member.active) badges.appendChild(elem("span", "admin-badge admin-badge-revoked", "Revoked"));
-  if (member.isSelf) badges.appendChild(elem("span", "admin-badge admin-badge-self", "You"));
+  if (member.role === "admin") badges.appendChild(elem("span", "admin-badge", "관리자"));
+  if (!member.active) badges.appendChild(elem("span", "admin-badge admin-badge-revoked", "접근 중지"));
+  if (member.isSelf) badges.appendChild(elem("span", "admin-badge admin-badge-self", "나"));
   header.appendChild(badges);
   card.appendChild(header);
 
-  const joined = new Date(member.joinedAt).toLocaleDateString(undefined, {
+  const joined = new Date(member.joinedAt).toLocaleDateString("ko-KR", {
     month: "short", day: "numeric", year: "numeric",
   });
   const activity = member.lastSeenAt
-    ? `Last opened ${shortDate(member.lastSeenAt)}`
-    : "Never signed in";
-  const requests = plural(toCount(member.requestCount), "request", "requests");
-  card.appendChild(elem("p", "admin-member-meta", `Joined ${joined} - ${activity} - ${requests}`));
+    ? `마지막 접속 ${shortDate(member.lastSeenAt)}`
+    : "아직 접속 안 함";
+  const requests = `기도제목 ${toCount(member.requestCount)}개`;
+  card.appendChild(elem("p", "admin-member-meta", `${joined} 참여 · ${activity} · ${requests}`));
 
   if (member.isSelf) {
     card.appendChild(elem("p", "admin-member-self-note",
-      "Ask another administrator to change your role or reset your access."));
+      "내 권한을 바꾸거나 접속을 초기화하려면 다른 관리자에게 부탁하세요."));
     return card;
   }
 
   const actions = elem("div", "admin-member-actions");
-  const reissueLabel = member.active ? "New invite" : "Restore with new invite";
+  const reissueLabel = member.active ? "새 초대 보내기" : "새 초대로 되살리기";
   actions.appendChild(button("btn-secondary btn-small", reissueLabel, () => showAdminConfirmation(card, actions, {
     message: member.active
-      ? `Issue ${member.name} a new invite? Their old link and every current session will stop working.`
-      : `Restore ${member.name}'s access with a fresh invite?`,
+      ? `${member.name} 님께 새 초대를 만들까요? 예전 링크와 지금 로그인된 기기는 모두 쓸 수 없게 돼요.`
+      : `${member.name} 님의 접속을 새 초대로 되살릴까요?`,
     label: reissueLabel,
     onConfirm: async () => {
       const result = await api(`/admin/members/${member.id}/reissue`, { method: "POST" });
@@ -2169,9 +2203,9 @@ function renderAdminMember(member) {
   })));
 
   const nextRole = member.role === "admin" ? "member" : "admin";
-  const roleLabel = member.role === "admin" ? "Make member" : "Make admin";
+  const roleLabel = member.role === "admin" ? "일반 구성원으로" : "관리자로 지정";
   actions.appendChild(button("btn-secondary btn-small", roleLabel, () => showAdminConfirmation(card, actions, {
-    message: `${roleLabel} for ${member.name}?`,
+    message: `${member.name} 님을 ${roleLabel === "관리자로 지정" ? "관리자로 지정할까요" : "일반 구성원으로 바꿀까요"}?`,
     label: roleLabel,
     onConfirm: async () => {
       await api(`/admin/members/${member.id}/role`, { method: "POST", body: { role: nextRole } });
@@ -2180,9 +2214,9 @@ function renderAdminMember(member) {
   })));
 
   if (member.active) {
-    actions.appendChild(button("btn-danger btn-small", "Revoke access", () => showAdminConfirmation(card, actions, {
-      message: `Revoke ${member.name}'s access? Their invite and every current session will stop working immediately. Their posts will remain.`,
-      label: "Revoke access",
+    actions.appendChild(button("btn-danger btn-small", "접근 중지", () => showAdminConfirmation(card, actions, {
+      message: `${member.name} 님의 접근을 중지할까요? 초대 링크와 로그인된 기기가 바로 막혀요. 올린 글은 남아 있어요.`,
+      label: "접근 중지",
       danger: true,
       onConfirm: async () => {
         await api(`/admin/members/${member.id}/revoke`, { method: "POST" });
@@ -2202,14 +2236,14 @@ function showAdminConfirmation(card, actions, options) {
   error.hidden = true;
   box.appendChild(error);
   const row = elem("div", "modal-actions");
-  row.appendChild(button("btn-secondary btn-small", "Cancel", () => { box.remove(); actions.hidden = false; }));
+  row.appendChild(button("btn-secondary btn-small", "취소", () => { box.remove(); actions.hidden = false; }));
   const confirm = button(`${options.danger ? "btn-danger" : "btn-primary"} btn-small`, options.label, async () => {
     confirm.disabled = true;
     try {
       await options.onConfirm();
     } catch (err) {
       if (err.status === 401) { closeModal(); return handleExpiredSession(); }
-      showFormError(error, errorText(err, "Could not complete that."));
+      showFormError(error, errorText(err, "처리하지 못했어요."));
       confirm.disabled = false;
     }
   });
@@ -2221,18 +2255,18 @@ function showAdminConfirmation(card, actions, options) {
 
 function renderAdminAudit(audit) {
   const section = elem("section", "admin-section");
-  section.appendChild(elem("h3", "admin-heading", "Recent changes"));
+  section.appendChild(elem("h3", "admin-heading", "최근 변경 내역"));
   const list = elem("ul", "admin-audit-list");
   for (const entry of audit) {
     const messages = {
-      member_created: `${entry.actor} added ${entry.target}.`,
-      invite_reissued: `${entry.actor} issued ${entry.target} a new invite.`,
-      access_revoked: `${entry.actor} revoked ${entry.target}'s access.`,
-      admin_granted: `${entry.actor} made ${entry.target} an administrator.`,
-      admin_removed: `${entry.actor} made ${entry.target} a member.`,
+      member_created: `${entry.actor} 님이 ${entry.target} 님을 추가했어요.`,
+      invite_reissued: `${entry.actor} 님이 ${entry.target} 님께 새 초대를 만들었어요.`,
+      access_revoked: `${entry.actor} 님이 ${entry.target} 님의 접근을 중지했어요.`,
+      admin_granted: `${entry.actor} 님이 ${entry.target} 님을 관리자로 지정했어요.`,
+      admin_removed: `${entry.actor} 님이 ${entry.target} 님을 일반 구성원으로 바꿨어요.`,
     };
     const item = elem("li", "admin-audit-item");
-    item.appendChild(elem("span", "admin-audit-text", messages[entry.action] || `${entry.actor} updated ${entry.target}.`));
+    item.appendChild(elem("span", "admin-audit-text", messages[entry.action] || `${entry.actor} 님이 ${entry.target} 님 정보를 바꿨어요.`));
     item.appendChild(elem("time", "admin-audit-date", shortDate(entry.createdAt)));
     list.appendChild(item);
   }
@@ -2256,9 +2290,9 @@ async function loadStats() {
 function openStatsPanel() {
   const admin = state.stats && state.stats.admin;
   openModal((modal) => {
-    modalHeader(modal, "Group overview");
+    modalHeader(modal, "모임 현황");
     if (!admin) {
-      modal.appendChild(elem("p", "modal-loading", "The overview is not available right now."));
+      modal.appendChild(elem("p", "modal-loading", "지금은 현황을 볼 수 없어요."));
       return;
     }
     modal.appendChild(buildAdminStats(admin));
@@ -2269,18 +2303,18 @@ function buildAdminStats(a) {
   const wrap = elem("div", "stats-panel");
 
   const grid = elem("div", "stats-grid");
-  grid.appendChild(statTile(a.prayersThisWeek, "prayers this week"));
-  grid.appendChild(statTile(a.activeThisWeek, "people active this week"));
-  grid.appendChild(statTile(a.prayersAllTime, "prayers all time"));
-  grid.appendChild(statTile(`${toCount(a.answeredRate)}%`, "logged rate"));
-  grid.appendChild(statTile(a.open, "active requests"));
-  grid.appendChild(statTile(a.answered, "in Prayer Log"));
+  grid.appendChild(statTile(a.prayersThisWeek, "이번 주 기도"));
+  grid.appendChild(statTile(a.activeThisWeek, "이번 주 참여한 사람"));
+  grid.appendChild(statTile(a.prayersAllTime, "전체 기도"));
+  grid.appendChild(statTile(`${toCount(a.answeredRate)}%`, "기록으로 옮긴 비율"));
+  grid.appendChild(statTile(a.open, "진행 중 기도제목"));
+  grid.appendChild(statTile(a.answered, "기도 기록"));
   wrap.appendChild(grid);
 
   const trend = Array.isArray(a.weeklyTrend) ? a.weeklyTrend : [];
   if (trend.length) {
     const section = elem("div", "stats-section");
-    section.appendChild(elem("h3", "stats-heading", "Prayers per week (last 8 weeks)"));
+    section.appendChild(elem("h3", "stats-heading", "주별 기도 (최근 8주)"));
     section.appendChild(buildSparkline(trend));
     wrap.appendChild(section);
   }
@@ -2288,7 +2322,7 @@ function buildAdminStats(a) {
   const cats = Array.isArray(a.byCategory) ? a.byCategory : [];
   if (cats.length) {
     const section = elem("div", "stats-section");
-    section.appendChild(elem("h3", "stats-heading", "By category"));
+    section.appendChild(elem("h3", "stats-heading", "주제별"));
     const list = elem("ul", "stats-cat-list");
     const sorted = [...cats].sort((x, y) => toCount(y.count) - toCount(x.count));
     for (const c of sorted) {
@@ -2302,11 +2336,11 @@ function buildAdminStats(a) {
   }
 
   const section = elem("div", "stats-section");
-  section.appendChild(elem("h3", "stats-heading", "Response times"));
+  section.appendChild(elem("h3", "stats-heading", "걸린 시간"));
   section.appendChild(elem("p", "stats-line",
-    `Median time to first prayer: ${formatHours(a.medianHoursToFirstPrayer)}`));
+    `첫 기도까지 (중간값): ${formatHours(a.medianHoursToFirstPrayer)}`));
   section.appendChild(elem("p", "stats-line",
-    `Median time to Prayer Log: ${formatHours(a.medianHoursToAnswered)}`));
+    `기도 기록까지 (중간값): ${formatHours(a.medianHoursToAnswered)}`));
   wrap.appendChild(section);
 
   return wrap;
@@ -2326,17 +2360,17 @@ function buildSparkline(values) {
     const n = toCount(v);
     const bar = elem("div", "spark-bar");
     bar.style.height = `${Math.round((n / max) * 100)}%`;
-    bar.title = i === values.length - 1 ? `${n} this week` : `${n} (${values.length - 1 - i}w ago)`;
+    bar.title = i === values.length - 1 ? `이번 주 ${n}` : `${values.length - 1 - i}주 전 ${n}`;
     wrap.appendChild(bar);
   });
   return wrap;
 }
 
 function formatHours(hours) {
-  if (hours == null) return "no data yet";
-  if (hours < 1) return "under an hour";
-  if (hours < 48) return plural(hours, "hour", "hours");
-  return `${Math.round(hours / 24)} days`;
+  if (hours == null) return "아직 자료 없음";
+  if (hours < 1) return "1시간 안";
+  if (hours < 48) return plural(hours, "시간");
+  return `${Math.round(hours / 24)}일`;
 }
 
 // ───────────────────────────── refresh ─────────────────────────────
@@ -2391,7 +2425,7 @@ function enterApp() {
 function handleExpiredSession() {
   clearSession();
   closeModal({ restoreFocus: false });
-  showGate("Your link expired or was reset. Tap your personal link again, or type your code.");
+  showGate("링크가 만료되었거나 새로 바뀌었어요. 개인 링크를 다시 누르거나 코드를 입력해 주세요.");
 }
 
 el.gateForm.addEventListener("submit", async (e) => {
@@ -2407,8 +2441,8 @@ el.gateForm.addEventListener("submit", async (e) => {
     enterApp();
   } catch (err) {
     showGate(isNetworkError(err)
-      ? "Could not connect. Check your internet and try again."
-      : (err.message || "That code was not recognized."));
+      ? "연결되지 않았어요. 인터넷을 확인하고 다시 해 주세요."
+      : (err.message || "코드를 확인하지 못했어요."));
   } finally {
     el.gateSubmit.disabled = false;
   }
@@ -2434,7 +2468,7 @@ async function boot() {
       return;
     } catch {
       stripCodeFromUrl();
-      showGate("That link did not work. Type your code below.");
+      showGate("링크가 작동하지 않았어요. 아래에 코드를 입력해 주세요.");
       return;
     }
   }
@@ -2452,8 +2486,8 @@ async function boot() {
   // one-time step rather than the whole sign-up again.
   if (isStandalone() && el.gateLead) {
     el.gateLead.textContent =
-      "Almost there — enter your code once to sign in on this app. " +
-      "After this you'll stay signed in.";
+      "거의 다 됐어요. 이 앱에서 코드를 한 번만 입력해 주세요. " +
+      "그다음부터는 계속 로그인돼 있어요.";
   }
 
   showGate();

@@ -1,20 +1,20 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Prayer</title>
+    <title>기도제목 나눔</title>
     <meta name="robots" content="noindex, nofollow">
-    <meta name="description" content="Private prayer space for our small group.">
+    <meta name="description" content="우리 모임만의 기도제목 나눔 공간">
     <link rel="icon" href="/icon.jpg">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="apple-touch-icon" href="/icon.jpg">
     <meta name="theme-color" content="#fbf6ef" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#1b1613" media="(prefers-color-scheme: dark)">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="Prayer">
+    <meta name="apple-mobile-web-app-title" content="기도제목 나눔">
     <meta name="mobile-web-app-capable" content="yes">
-    <!-- Set the theme before first paint to avoid a flash of the wrong mode. -->
+    <!-- Set the theme and text size before first paint to avoid a flash. -->
     <script>
         (function () {
             try {
@@ -23,6 +23,9 @@
                     t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
                 }
                 document.documentElement.setAttribute("data-theme", t);
+                var fs = localStorage.getItem("cenacle_text_size_v1");
+                document.documentElement.setAttribute("data-text-size",
+                    (fs === "normal" || fs === "xlarge") ? fs : "large");
             } catch (e) {
                 document.documentElement.setAttribute("data-theme", "light");
             }
@@ -36,12 +39,12 @@
         <!-- Login gate: shown when there is no valid session -->
         <section id="gate" class="gate" hidden>
             <div class="gate-mark" aria-hidden="true"></div>
-            <h1 class="gate-title">Prayer</h1>
+            <h1 class="gate-title">기도제목 나눔</h1>
             <p class="gate-lead" id="gate-lead">
-                Tap your personal link again, or type your code here.
+                받으신 개인 링크를 다시 누르시거나, 아래에 코드를 입력해 주세요.
             </p>
             <form id="gate-form" class="gate-form" autocomplete="off">
-                <label for="code-input" class="visually-hidden">Your code</label>
+                <label for="code-input" class="visually-hidden">내 코드</label>
                 <input
                     id="code-input"
                     name="code"
@@ -49,9 +52,9 @@
                     inputmode="text"
                     autocapitalize="none"
                     spellcheck="false"
-                    placeholder="like coral-maple-7382"
+                    placeholder="예: coral-maple-7382"
                     aria-describedby="gate-error">
-                <button type="submit" id="gate-submit" class="btn-primary">Enter</button>
+                <button type="submit" id="gate-submit" class="btn-primary">들어가기</button>
             </form>
             <p id="gate-error" class="gate-error" role="alert" hidden></p>
         </section>
@@ -63,12 +66,12 @@
                     <a href="#/members" class="group-link">
                         <span class="group-mark" aria-hidden="true"></span>
                         <span class="group-text">
-                            <h1 class="group-name shell-title">Prayer</h1>
-                            <span class="group-sub" id="group-sub">Active requests</span>
+                            <h1 class="group-name shell-title">기도제목 나눔</h1>
+                            <span class="group-sub" id="group-sub">진행 중인 기도제목</span>
                         </span>
                     </a>
-                    <button id="refresh-btn" class="icon-btn refresh-btn" type="button" aria-label="Refresh requests"></button>
-                    <a href="#/you" class="icon-btn avatar-link" aria-label="You and settings">
+                    <button id="refresh-btn" class="icon-btn refresh-btn" type="button" aria-label="새로고침"></button>
+                    <a href="#/you" class="icon-btn avatar-link" aria-label="내 정보와 설정">
                         <span id="my-avatar" class="avatar avatar-sm" aria-hidden="true"></span>
                     </a>
                 </header>
@@ -76,8 +79,8 @@
                     <a href="#/pray" class="pray-banner" id="pray-banner" hidden>
                         <span class="pray-banner-icon" aria-hidden="true"></span>
                         <span class="pray-banner-text">
-                            <span class="pray-banner-title">Have a few minutes?</span>
-                            <span class="pray-banner-sub">Pray through each active request</span>
+                            <span class="pray-banner-title">잠깐 시간 있으세요?</span>
+                            <span class="pray-banner-sub">기도제목을 하나씩 넘기며 기도해요</span>
                         </span>
                         <span class="pray-banner-chevron" aria-hidden="true"></span>
                     </a>
@@ -95,11 +98,11 @@
             <div id="view-compose" class="view view-sub" data-view="compose" hidden></div>
             <div id="view-pray" class="view view-sub view-pray" data-view="pray" hidden></div>
 
-            <nav class="tabbar" id="tabbar" aria-label="Main">
-                <a href="#/" class="tab" data-tab="feed"><span class="tab-icon" data-icon="home"></span><span class="tab-label">Requests</span><span class="tab-dot" hidden></span></a>
-                <a href="#/pray" class="tab" data-tab="pray"><span class="tab-icon" data-icon="pray"></span><span class="tab-label">Pray</span></a>
-                <a href="#/log" class="tab" data-tab="log"><span class="tab-icon" data-icon="book"></span><span class="tab-label">Log</span><span class="tab-dot" hidden></span></a>
-                <a href="#/you" class="tab" data-tab="you"><span class="tab-icon" data-icon="user"></span><span class="tab-label">You</span><span class="tab-dot" hidden></span></a>
+            <nav class="tabbar" id="tabbar" aria-label="주 메뉴">
+                <a href="#/" class="tab" data-tab="feed"><span class="tab-icon" data-icon="home"></span><span class="tab-label">기도제목</span><span class="tab-dot" hidden></span></a>
+                <a href="#/pray" class="tab" data-tab="pray"><span class="tab-icon" data-icon="pray"></span><span class="tab-label">기도하기</span></a>
+                <a href="#/log" class="tab" data-tab="log"><span class="tab-icon" data-icon="book"></span><span class="tab-label">기록</span><span class="tab-dot" hidden></span></a>
+                <a href="#/you" class="tab" data-tab="you"><span class="tab-icon" data-icon="user"></span><span class="tab-label">내 정보</span><span class="tab-dot" hidden></span></a>
             </nav>
         </section>
 
