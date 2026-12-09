@@ -31,6 +31,15 @@
             }
         })();
     </script>
+    <!-- KakaoTalk's in-app browser has no "Add to Home Screen" menu, so open the
+         same link (invite code included) in the phone's own browser instead. -->
+    <script>
+        (function () {
+            if (/KAKAOTALK/i.test(navigator.userAgent || "")) {
+                location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
+            }
+        })();
+    </script>
     <link rel="stylesheet" href="/fonts/fonts.css">
     <link rel="stylesheet" href="style.css">
 </head>

@@ -789,6 +789,18 @@ button {
     background: var(--raised);
 }
 
+.chip-church {
+    color: var(--accent-ink);
+    background: var(--accent-soft);
+}
+
+/* Church-wide prayer request, pinned at the top of the open feed. */
+.post.is-church {
+    background: var(--accent-soft);
+    border-radius: 14px;
+    margin-bottom: 8px;
+}
+
 .new-dot {
     margin-left: auto;
     width: 9px;

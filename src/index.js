@@ -8,8 +8,11 @@
  */
 
 const VALID_CATEGORIES = new Set([
-  "general", "health", "family", "work", "spiritual", "praise",
+  "general", "health", "family", "work", "spiritual", "praise", "church",
 ]);
+// "church" marks a church-wide prayer request: only admins may post or edit it,
+// any admin may edit or log it, and it is pinned to the top of the open feed.
+const ADMIN_ONLY_CATEGORY = "church";
 const NAME_MAX = 40;
 const TITLE_MAX = 120;
 const BODY_MAX = 4000;
@@ -978,7 +981,8 @@ async function handleListRequests(request, env, member) {
     JOIN members m ON m.id = r.author_id
     LEFT JOIN seen s ON s.request_id = r.id AND s.member_id = ?
     WHERE ${where}
-    ORDER BY r.created_at DESC
+    ORDER BY CASE WHEN r.category = 'church' AND r.status = 'open' THEN 0 ELSE 1 END,
+             r.created_at DESC
     LIMIT 200
   `).bind(member.id, member.id, baseline, member.id, member.id, member.id, ...whereBinds).all();
 
@@ -1152,6 +1156,9 @@ async function handleCreateRequest(request, env, member) {
 
   if (!title) return json({ error: "짧은 제목을 써 주세요." }, 400);
   if (!text) return json({ error: "기도제목 내용을 조금 써 주세요." }, 400);
+  if (category === ADMIN_ONLY_CATEGORY && member.role !== "admin") {
+    return json({ error: "교회 공동 기도제목은 관리자만 올릴 수 있어요." }, 403);
+  }
 
   const now = Date.now();
   const result = await env.DB.prepare(`
@@ -1212,13 +1219,16 @@ async function handleEditRequest(request, env, member, id) {
   if (!title) return json({ error: "짧은 제목을 써 주세요." }, 400);
   if (!text) return json({ error: "기도제목 내용을 조금 써 주세요." }, 400);
 
-  const req = await env.DB.prepare(`SELECT id, author_id, status FROM requests WHERE id = ?`)
+  const req = await env.DB.prepare(`SELECT id, author_id, status, category FROM requests WHERE id = ?`)
     .bind(id).first();
   if (!req || req.status === "archived") {
     return json({ error: "찾을 수 없어요." }, 404);
   }
-  if (req.author_id !== member.id) {
+  if (!canEdit(member, req)) {
     return json({ error: "쓴 사람만 고칠 수 있어요." }, 403);
+  }
+  if (category === ADMIN_ONLY_CATEGORY && member.role !== "admin") {
+    return json({ error: "교회 공동 기도제목은 관리자만 올릴 수 있어요." }, 403);
   }
   if (req.status !== "open") {
     return json({ error: "기도 기록에 있는 기도제목은 고칠 수 없어요. 대신 소식을 올려 주세요." }, 409);
@@ -1285,6 +1295,12 @@ function canModerate(member, req) {
   return req.author_id === member.id || member.role === "admin";
 }
 
+// Authors edit their own requests; any admin may also edit a church-wide one.
+function canEdit(member, req) {
+  return req.author_id === member.id
+    || (member.role === "admin" && req.category === ADMIN_ONLY_CATEGORY);
+}
+
 function serializeCard(row, member, baseline, config = {}) {
   const isOwner = row.author_id === member.id;
   const viewerPrayers = toInt(row.viewer_prayers);
@@ -1309,6 +1325,7 @@ function serializeCard(row, member, baseline, config = {}) {
     hasPrayers: (isOwner || showPublicPrayerCounts) ? distinctPrayers > 0 : viewerPrayers > 0,
     hasViewerPrayed: viewerPrayers > 0,
     isMine: isOwner,
+    canEdit: canEdit(member, row),
     canSeePrayerNames: isOwner,
     // "New to you" highlight: whether this card carries unseen activity, and if
     // that activity is a comment, who left it (so the card can say what changed).

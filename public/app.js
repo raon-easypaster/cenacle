@@ -32,10 +32,13 @@ const CATEGORIES = [
   { value: "work", label: "일터" },
   { value: "spiritual", label: "신앙" },
   { value: "praise", label: "감사" },
+  { value: "church", label: "교회 공동" },
 ];
 const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map((c) => [c.value, c.label]));
 // "General" is the default, so the composer offers the others as optional topics.
-const TOPICS = CATEGORIES.filter((c) => c.value !== "general");
+// "church" (교회 공동) is admin-only, so it is added to the composer only for admins.
+const TOPICS = CATEGORIES.filter((c) => c.value !== "general" && c.value !== "church");
+const CHURCH_TOPIC = CATEGORIES.find((c) => c.value === "church");
 
 // Top-level screens keep the tab bar; the rest are full-screen sub-views.
 const TOP_LEVEL = new Set(["feed", "log", "you"]);
@@ -644,8 +647,9 @@ function renderPost(req, { inLog = false } = {}) {
     ? `${shortDate(req.createdAt)} – ${shortDate(req.answeredAt)}`
     : relTime(req.createdAt);
   meta.appendChild(elem("span", "post-time", `· ${when}`));
+  if (req.category === "church" && req.status === "open") li.classList.add("is-church");
   if (req.category && req.category !== "general") {
-    meta.appendChild(elem("span", "chip", categoryLabel(req.category)));
+    meta.appendChild(elem("span", req.category === "church" ? "chip chip-church" : "chip", categoryLabel(req.category)));
   }
   if (req.isNew) {
     const dot = elem("span", "new-dot");
@@ -1351,7 +1355,7 @@ function openThreadMenu(req) {
   openModal((modal) => {
     modalHeader(modal, "기도제목 메뉴");
     const menu = elem("div", "menu-list");
-    if (req.isMine && req.status === "open") {
+    if ((req.isMine || req.canEdit) && req.status === "open") {
       const edit = button("menu-item", null, () => { location.hash = `#/edit/${req.id}`; });
       edit.append(icon("edit"), text("기도제목 고치기"));
       menu.appendChild(edit);
@@ -1456,7 +1460,7 @@ async function showCompose(editId) {
     const data = await api(`/requests/${editId}`);
     if (!isCurrent("compose")) return;
     const req = data.request;
-    if (!req.isMine || req.status !== "open") {
+    if (!(req.isMine || req.canEdit) || req.status !== "open") {
       view.replaceChildren(subBar("기도제목 고치기"), elem("p", "modal-loading",
         "진행 중인 기도제목은 쓴 사람만 고칠 수 있어요. 대신 소식을 올려 주세요."));
       return;
@@ -1513,7 +1517,8 @@ function renderCompose(view, { editId = null, initial = {} }) {
   const topics = elem("fieldset", "topic-set");
   topics.appendChild(elem("legend", null, "주제 · 안 골라도 돼요"));
   const chips = elem("div", "topic-chips");
-  for (const topic of TOPICS) {
+  const topicList = isAdmin() || category === "church" ? [CHURCH_TOPIC, ...TOPICS] : TOPICS;
+  for (const topic of topicList) {
     const chip = button("topic-chip", topic.label, () => {
       category = category === topic.value ? "general" : topic.value;
       for (const c of chips.children) c.setAttribute("aria-pressed", c === chip && category !== "general" ? "true" : "false");
