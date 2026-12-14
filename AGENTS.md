@@ -12,7 +12,8 @@
 - 앱 구조:
   - Cloudflare Workers(`src/index.js`)와 D1 데이터베이스, `public/`의 화면 파일로 되어 있습니다. 빌드 단계는 없습니다.
   - 한 번 배포하면 **한 모임(교회)만** 씁니다.
-- `wrangler.jsonc`에 들어 있는 `database_id`와 `GROUP_NAME`은 라온동행교회 값입니다. **반드시 이 교회 값으로 바꿉니다.**
+- `wrangler.jsonc`에 들어 있는 `database_id`는 라온동행교회 값입니다. **반드시 이 교회 값으로 바꿉니다.**
+- 교회(앱) 이름은 관리자가 앱 안 `내 정보 → 모임 관리 → 교회(모임) 이름 바꾸기`에서 바꿀 수 있습니다. D1의 `settings` 표에 저장되고, `GROUP_NAME`보다 우선합니다.
 - 비용:
   - 무료 요금제 안에서 끝납니다. 유료 요금제로 바꾸거나 결제 수단을 등록하는 일은 하지 않습니다.
   - 사용자가 원하면 그것은 사용자가 직접 하게 합니다.
@@ -99,14 +100,14 @@ npm install
 2. 출력된 `database_id`를 `wrangler.jsonc`의 `d1_databases[0].database_id`에 **바꿔 넣습니다**.
    - 이미 있는 값은 라온동행교회 것이니 덮어씁니다.
    - `"Would you like Wrangler to add it on your behalf?"`가 나오면 no로 답하고 직접 고칩니다. binding 이름은 `DB` 그대로 둡니다.
-3. `wrangler.jsonc`의 `vars`에서 `GROUP_NAME`(앱 이름)과 `THEME`를 이 교회 값으로 바꿉니다.
+3. `wrangler.jsonc`의 `vars`에서 `GROUP_NAME`(처음 앱 이름)과 `THEME`를 이 교회 값으로 바꿉니다. 이름은 설치 뒤 관리자가 앱 안에서 다시 바꿀 수 있습니다.
 4. 표를 만듭니다.
 
    ```bash
    npx wrangler d1 migrations apply cenacle_db --remote
    ```
 
-   migration 8개(`0001`~`0008`)가 모두 ✅면 됩니다.
+   migration 9개(`0001`~`0009`)가 모두 ✅면 됩니다.
 
 ### 5. 배포
 
@@ -180,10 +181,12 @@ chmod 600 ../<교회>-초대링크.txt
 - 앱 안 `내 정보 → 모임 관리 → 구성원과 초대`에서 교인을 더 초대할 수 있다는 것
 - 관리자만 "교회 공동" 주제로 기도제목을 올릴 수 있고, 그 글은 목록 맨 위에 고정된다는 것
 - 관리자를 한 명 더 지정해 두면, 관리자 링크를 잃어버려도 다시 들어갈 수 있다는 것
+- 교회 이름은 `내 정보 → 모임 관리 → 교회(모임) 이름 바꾸기`에서 바꿀 수 있다는 것
+- 교인용·관리자용 사용법은 저장소의 `docs/사용법.md`에 있다는 것
 
 ## 나중에 고칠 때
 
-- 앱 이름·색을 바꾸려면 `wrangler.jsonc`의 `vars`를 고치고 `npm run deploy`를 실행합니다. 데이터는 그대로 남습니다.
+- 앱 이름은 관리자가 앱 안에서 바꾸면 됩니다. 색을 바꾸려면 `wrangler.jsonc`의 `THEME`을 고치고 `npm run deploy`를 실행합니다. 데이터는 그대로 남습니다.
 - 원본이나 이 저장소가 업데이트되면 받아 와서 다시 배포합니다.
   - 받아 올 때 그 교회의 `database_id`와 `vars`가 덮어써지지 않게 주의합니다.
   - 새 migration이 생겼으면 `npx wrangler d1 migrations apply cenacle_db --remote`를 먼저 실행합니다.

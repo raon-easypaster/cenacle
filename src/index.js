@@ -51,6 +51,20 @@ function readConfig(env) {
   return { groupName, theme, showPublicPrayerCounts, showFeedCounts };
 }
 
+// readConfig plus the admin-editable group name stored in D1. Falls back to
+// wrangler.jsonc when no name has been saved yet (or before migration 0009).
+async function loadConfig(env) {
+  const config = readConfig(env);
+  try {
+    const row = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'group_name'`).first();
+    const saved = row?.value ? String(row.value).trim() : "";
+    if (saved) config.groupName = saved;
+  } catch {
+    /* settings table not created yet - keep the configured name */
+  }
+  return config;
+}
+
 function envFlag(value) {
   const normalized = String(value ?? "").trim().toLowerCase();
   return normalized === "1" || normalized === "true" || normalized === "yes" || normalized === "on";
@@ -74,7 +88,7 @@ export default {
 
     // The PWA manifest is generated from the admin's branding config.
     if (url.pathname === "/manifest.webmanifest") {
-      return manifestResponse(env);
+      return await manifestResponse(env);
     }
 
     const assetRes = await env.ASSETS.fetch(request);
@@ -82,14 +96,14 @@ export default {
     // Inject branding into HTML pages; serve other assets untouched.
     const contentType = assetRes.headers.get("content-type") || "";
     if (contentType.includes("text/html")) {
-      return rewriteHtml(assetRes, env);
+      return await rewriteHtml(assetRes, env);
     }
     return assetRes;
   },
 };
 
-function manifestResponse(env) {
-  const { groupName, theme } = readConfig(env);
+async function manifestResponse(env) {
+  const { groupName, theme } = await loadConfig(env);
   const colors = PALETTES[theme];
   const manifest = {
     name: groupName,
@@ -111,8 +125,8 @@ function manifestResponse(env) {
 
 // Stream the static HTML through HTMLRewriter, injecting window.__CONFIG__ and
 // applying the palette so the page is branded before the first paint.
-function rewriteHtml(res, env) {
-  const config = readConfig(env);
+async function rewriteHtml(res, env) {
+  const config = await loadConfig(env);
   const { groupName, theme } = config;
   const colors = PALETTES[theme];
   // Escape "<" so the group name can't break out of the inline <script>.
@@ -165,6 +179,10 @@ async function dispatch(request, env, path) {
 
   if (method === "GET" && path === "/admin/members") {
     return withAdmin(request, env, (member) => handleAdminMembers(env, member));
+  }
+
+  if (method === "POST" && path === "/admin/settings") {
+    return withAdmin(request, env, (member) => handleUpdateSettings(request, env, member));
   }
 
   if (method === "POST" && path === "/admin/members") {
@@ -1349,6 +1367,28 @@ function normalizeCode(value) {
 
 // Trim, hard-cap length, and drop control chars. Content is escaped on render
 // client-side (SEC5); this just bounds and sanitizes what we store.
+// Admin-only: rename the group/church. The name is the app title, the home
+// screen icon label and the onboarding copy for every member.
+async function handleUpdateSettings(request, env, member) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "보낸 내용을 읽을 수 없어요. 다시 해 주세요." }, 400);
+  }
+  const groupName = cleanText(body?.groupName, NAME_MAX).replace(/\s+/g, " ");
+  if (!groupName) return json({ error: "교회(모임) 이름을 써 주세요." }, 400);
+
+  await env.DB.prepare(`
+    INSERT INTO settings (key, value, updated_by, updated_at)
+    VALUES ('group_name', ?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET
+      value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at
+  `).bind(groupName, member.id, Date.now()).run();
+
+  return json({ groupName });
+}
+
 function cleanText(value, max) {
   if (typeof value !== "string") return "";
   const out = [];

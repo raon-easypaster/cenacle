@@ -987,6 +987,7 @@ function showYou() {
     admin.setAttribute("aria-label", "모임 관리");
     admin.appendChild(rowLink("mail", "구성원과 초대", { onClick: openAdminPanel }));
     admin.appendChild(rowLink("chart", "모임 현황", { onClick: openStatsPanel }));
+    admin.appendChild(rowLink("edit", "교회(모임) 이름 바꾸기", { onClick: openEditGroupName }));
     body.appendChild(admin);
     body.appendChild(elem("p", "box-note", "관리자에게만 보이는 부분이에요."));
   }
@@ -1774,6 +1775,50 @@ function modalHeader(parent, titleText) {
   header.appendChild(h);
   header.appendChild(iconButton("close", "닫기", () => closeModal(), "modal-close"));
   parent.appendChild(header);
+}
+
+// Admin-only: rename the church/group. Reloads so the title, the home-screen
+// label and every screen pick up the new name at once.
+function openEditGroupName() {
+  openModal((modal) => {
+    modalHeader(modal, "교회(모임) 이름");
+    const form = elem("form", "stack");
+    form.appendChild(elem("p", "sheet-text",
+      "앱 맨 위, 홈 화면 아이콘, 안내 문구에 이 이름이 나와요. 모든 구성원에게 바로 바뀌어요."));
+    const field = elem("input", "field-input");
+    field.type = "text";
+    field.maxLength = 40;
+    field.required = true;
+    field.value = GROUP_NAME;
+    field.placeholder = "예: 라온동행교회 기도제목";
+    form.appendChild(labeled("새 이름", field));
+    const errLine = elem("p", "form-error");
+    errLine.hidden = true;
+    form.appendChild(errLine);
+    const actions = elem("div", "modal-actions");
+    actions.appendChild(button("btn-secondary", "취소", closeModal));
+    const save = elem("button", "btn-primary", "저장");
+    save.type = "submit";
+    actions.appendChild(save);
+    form.appendChild(actions);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = field.value.trim();
+      if (!name) return showFormError(errLine, "이름을 써 주세요.");
+      save.disabled = true;
+      try {
+        await api("/admin/settings", { method: "POST", body: { groupName: name } });
+        closeModal();
+        showToast("이름을 바꿨어요. 화면을 다시 불러올게요.");
+        setTimeout(() => location.reload(), 900);
+      } catch (err) {
+        if (err.status === 401) { closeModal(); return handleExpiredSession(); }
+        showFormError(errLine, errorText(err, "이름을 저장하지 못했어요."));
+        save.disabled = false;
+      }
+    });
+    modal.appendChild(form);
+  });
 }
 
 function openEditName() {
