@@ -2639,3 +2639,13 @@ textarea:focus-visible {
     color: var(--primary);
     font-weight: 700;
 }
+
+/* 후원 안내 계좌 */
+.support-account {
+  display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline;
+  padding: 14px 16px; border-radius: 14px;
+  background: var(--accent-soft); color: var(--accent-ink);
+  font-size: calc(17px * var(--fs, 1));
+}
+.support-account b { font-size: calc(20px * var(--fs, 1)); letter-spacing: 0.02em; }
+.sheet-text a { color: var(--accent-ink); text-decoration: underline; }

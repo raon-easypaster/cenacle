@@ -78,6 +78,7 @@ const ICONS = {
   mail: '<path d="M4 6h16v12H4z"/><path d="m4 6 8 7 8-7"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
   trash: '<path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
 };
 
@@ -978,6 +979,7 @@ function showYou() {
   app.setAttribute("aria-label", "앱");
   app.appendChild(rowLink("phone", "홈 화면에 추가하기", { onClick: openHomeScreenHelp }));
   app.appendChild(rowLink("help", "사용 방법", { onClick: openHelp }));
+  app.appendChild(rowLink("heart", "후원 안내", { onClick: openSupport }));
   app.appendChild(rowLink("signout", "이 기기에서 로그아웃", { onClick: openSignOut, danger: true }));
   body.appendChild(app);
 
@@ -998,6 +1000,10 @@ function showYou() {
   repo.target = "_blank";
   repo.rel = "noopener noreferrer";
   footer.appendChild(repo);
+  footer.appendChild(text(" · 이 한국어판은 무료로 쓰실 수 있습니다. "));
+  const support = link(null, "후원 안내", "#");
+  support.addEventListener("click", (e) => { e.preventDefault(); openSupport(); });
+  footer.appendChild(support);
   body.appendChild(footer);
 
   view.appendChild(body);
@@ -1818,6 +1824,45 @@ function openEditGroupName() {
       }
     });
     modal.appendChild(form);
+  });
+}
+
+// 자율 후원 안내 (다른 라온 앱과 같은 문구·계좌). 누구나 볼 수 있고, 계좌번호를 복사할 수 있다.
+const SUPPORT_ACCOUNT = { bank: "카카오뱅크", number: "3333-01-9034483", holder: "이광복" };
+const SUPPORT_CHAT = "https://open.kakao.com/o/gSkET2Wi";
+
+function openSupport() {
+  openModal((modal) => {
+    modalHeader(modal, "후원 안내");
+    const box = elem("div", "stack");
+    box.appendChild(elem("p", "sheet-text",
+      "이 기도제목 앱(한국어판)은 자율 후원으로 운영됩니다. 후원은 부담을 갖지 않으셔도 됩니다. 무료로 사용하셔도 괜찮습니다."));
+    const acct = elem("div", "support-account");
+    acct.appendChild(elem("span", "", SUPPORT_ACCOUNT.bank));
+    acct.appendChild(elem("b", "", SUPPORT_ACCOUNT.number));
+    acct.appendChild(elem("span", "", SUPPORT_ACCOUNT.holder));
+    box.appendChild(acct);
+    const copy = button("btn-primary", "계좌번호 복사", async () => {
+      const value = `${SUPPORT_ACCOUNT.bank} ${SUPPORT_ACCOUNT.number}`;
+      let ok = false;
+      try { await navigator.clipboard.writeText(value); ok = true; } catch { /* 아래 방식으로 다시 시도 */ }
+      if (!ok) {
+        const t = document.createElement("textarea");
+        t.value = value; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0";
+        document.body.appendChild(t); t.select();
+        try { ok = document.execCommand("copy"); } catch { ok = false; }
+        t.remove();
+      }
+      showToast(ok ? "계좌번호를 복사했어요." : `복사하지 못했어요. ${SUPPORT_ACCOUNT.number}`);
+    });
+    box.appendChild(copy);
+    const ask = elem("p", "sheet-text");
+    ask.appendChild(text("문의: "));
+    const chat = link(null, "카카오 오픈채팅", SUPPORT_CHAT);
+    chat.target = "_blank"; chat.rel = "noopener noreferrer";
+    ask.appendChild(chat);
+    box.appendChild(ask);
+    modal.appendChild(box);
   });
 }
 
